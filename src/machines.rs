@@ -20,7 +20,7 @@ pub static OLED_SPI: CatalogEntry = CatalogEntry {
     name: "oled-spi",
     summary: "the smallest SSD1306 board: an SPI controller and a 128x64 OLED that owns its picture",
     media: &[],
-    source: include_str!("../../../machines/oled-spi.machine"),
+    source: include_str!("../machines/oled-spi.machine"),
 };
 
 /// The `tft-spi` board, when this build has the SPI bus and an ST77xx.
@@ -33,7 +33,7 @@ pub static TFT_SPI: CatalogEntry = CatalogEntry {
     name: "tft-spi",
     summary: "the smallest ST7789 board: an SPI controller and a 240x240 TFT that owns its picture",
     media: &[],
-    source: include_str!("../../../machines/tft-spi.machine"),
+    source: include_str!("../machines/tft-spi.machine"),
 };
 
 /// The `spi-panel` board, when this build has a hart, the SPI bus and the
@@ -49,7 +49,7 @@ pub static SPI_PANEL: CatalogEntry = CatalogEntry {
     name: "spi-panel",
     summary: "a minimal SoC-shaped board: RV32, SPI, a Sitronix ST7272A panel and a scanout engine",
     media: &["firmware"],
-    source: include_str!("../../../machines/spi-panel.machine"),
+    source: include_str!("../machines/spi-panel.machine"),
 };
 
 /// The `spi-panel` board's own demonstration program.
@@ -72,17 +72,17 @@ static SPI_PANEL_IMAGES: [BuiltinImage; 1] = [BuiltinImage {
 pub(crate) fn register(c: &mut Catalog) -> crate::core::Result<()> {
     #[cfg(feature = "machine-oled-spi")]
     {
-        crate::bus::family::register(c)?;
+        crate::bus::register(c)?;
         c.add_machine(&OLED_SPI)?;
     }
     #[cfg(feature = "machine-tft-spi")]
     {
-        crate::bus::family::register(c)?;
+        crate::bus::register(c)?;
         c.add_machine(&TFT_SPI)?;
     }
     #[cfg(feature = "machine-spi-panel")]
     {
-        crate::bus::family::register(c)?;
+        crate::bus::register(c)?;
         crate::cpu::riscv::register(c)?;
         c.add_machine(&SPI_PANEL)?;
         c.add_builtins(SPI_PANEL.name, &SPI_PANEL_IMAGES);

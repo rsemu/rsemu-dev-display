@@ -205,11 +205,11 @@
 //! at all, image memory as a choice of the model, there being no data sheet
 //! to say otherwise.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,

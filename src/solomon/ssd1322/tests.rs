@@ -369,7 +369,7 @@ fn start_line_offset_and_mux_follow_figures_10_8_and_10_9() {
     // A table whose fifteen lit levels are all distinct and non-zero, and one
     // lit pixel at the left of every RAM row r at level `tag(r)`, so a row
     // can be identified by what it shows.
-    let table: [u8; 15] = core::array::from_fn(|i| (i as u8 + 1) * 7);
+    let table: [u8; 15] = ::core::array::from_fn(|i| (i as u8 + 1) * 7);
     send(&dev, cmd::GRAY_TABLE, &table);
     send(&dev, cmd::ENABLE_GRAY, &[]);
     let tag = |r: u32| (r % 15) as u8 + 1;

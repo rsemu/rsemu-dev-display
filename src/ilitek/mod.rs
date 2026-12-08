@@ -20,7 +20,7 @@ use crate::core::error::Result;
 ///
 /// # Errors
 ///
-/// [`crate::Error::Config`] if something already claimed a name.
+/// [`crate::core::Error::Config`] if something already claimed a name.
 pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
     #[cfg(feature = "dev-ili9488")]
     ili9488::register(registry)?;
@@ -32,7 +32,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 ///
 /// # Errors
 ///
-/// [`crate::Error::Config`] if a class is already bound.
+/// [`crate::core::Error::Config`] if a class is already bound.
 pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
     #[cfg(feature = "dev-ili9488")]
     ili9488::bind(bindings)?;

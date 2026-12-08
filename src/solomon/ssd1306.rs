@@ -245,11 +245,11 @@
 //! oscillator with no pin, no readable counter and no interrupt, so modelling
 //! it would add a scheduler event nothing could observe.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as i2c_line};
 use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses as i2c_buses};

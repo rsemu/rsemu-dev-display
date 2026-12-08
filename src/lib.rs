@@ -7,6 +7,129 @@
 //! compiled for every member, so its `register` lives here, always compiled,
 //! with one `#[cfg]` arm per component.
 
+#![cfg_attr(not(feature = "std"), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+extern crate alloc;
+
+// Path-preserving imports (rsemu docs/split/design.md §1.1). The code here
+// moved out of the rsemu monolith and still names `crate::core::…`,
+// `crate::dev::…` and so on; these resolve those paths to the crates that
+// hold them now. Transitional: the paths can be rewritten to the direct form
+// at leisure.
+#[allow(unused_imports)]
+use rsemu_bus as bus;
+#[allow(unused_imports)]
+use rsemu_core as core;
+#[allow(unused_imports)]
+use rsemu_core::host;
+#[allow(unused_imports)]
+use rsemu_core::machine;
+#[allow(unused_imports)]
+pub(crate) mod cpu {
+    #[cfg(feature = "rsemu-cpu-riscv")]
+    pub(crate) use rsemu_cpu_riscv as riscv;
+}
+#[allow(unused_imports)]
+pub(crate) mod dev {
+    pub(crate) use crate as display;
+    #[cfg(feature = "dev-dsi-panel")]
+    pub(crate) use crate::dsipanel;
+    #[cfg(feature = "dev-ili9488")]
+    pub(crate) use crate::ilitek;
+    #[cfg(any(
+        feature = "dev-lcdc",
+        feature = "dev-ssd1306",
+        feature = "dev-ssd16xx",
+        feature = "dev-ssd1322",
+        feature = "dev-st77xx",
+        feature = "dev-uc81xx",
+        feature = "dev-ili9488",
+        feature = "dev-sharp-memlcd",
+        feature = "dev-stm32-ltdc",
+        feature = "dev-dsi-panel"
+    ))]
+    pub(crate) use crate::lcd;
+    #[cfg(feature = "dev-sharp-memlcd")]
+    pub(crate) use crate::sharp_memlcd;
+    #[cfg(any(feature = "dev-st7272a", feature = "dev-st77xx"))]
+    pub(crate) use crate::sitronix;
+    #[cfg(any(
+        feature = "dev-ssd1306",
+        feature = "dev-ssd1322",
+        feature = "dev-ssd16xx"
+    ))]
+    pub(crate) use crate::solomon;
+    #[cfg(feature = "dev-uc81xx")]
+    pub(crate) use crate::ultrachip;
+    pub(crate) use rsemu_core::dev::*;
+    pub(crate) use rsemu_core::dt::fdt;
+}
+
+#[cfg(any(
+    feature = "dev-lcdc",
+    feature = "dev-ssd1306",
+    feature = "dev-ssd16xx",
+    feature = "dev-ssd1322",
+    feature = "dev-st77xx",
+    feature = "dev-uc81xx",
+    feature = "dev-ili9488",
+    feature = "dev-sharp-memlcd",
+    feature = "dev-stm32-ltdc",
+    feature = "dev-dsi-panel"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "dev-lcdc",
+        feature = "dev-ssd1306",
+        feature = "dev-ssd16xx",
+        feature = "dev-ssd1322",
+        feature = "dev-st77xx",
+        feature = "dev-uc81xx",
+        feature = "dev-ili9488",
+        feature = "dev-sharp-memlcd",
+        feature = "dev-stm32-ltdc",
+        feature = "dev-dsi-panel"
+    )))
+)]
+pub mod lcd;
+
+#[cfg(any(feature = "dev-st7272a", feature = "dev-st77xx"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "dev-st7272a", feature = "dev-st77xx"))))]
+pub mod sitronix;
+
+#[cfg(any(
+    feature = "dev-ssd1306",
+    feature = "dev-ssd1322",
+    feature = "dev-ssd16xx"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "dev-ssd1306",
+        feature = "dev-ssd1322",
+        feature = "dev-ssd16xx"
+    )))
+)]
+pub mod solomon;
+
+#[cfg(feature = "dev-ili9488")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-ili9488")))]
+pub mod ilitek;
+
+#[cfg(feature = "dev-uc81xx")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-uc81xx")))]
+pub mod ultrachip;
+
+#[cfg(feature = "dev-sharp-memlcd")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-sharp-memlcd")))]
+pub mod sharp_memlcd;
+
+#[cfg(feature = "dev-dsi-panel")]
+#[cfg_attr(docsrs, doc(cfg(feature = "dev-dsi-panel")))]
+pub mod dsipanel;
+
 pub mod machines;
 
 /// Register the `dev-display` components this build has with a

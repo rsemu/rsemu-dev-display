@@ -146,7 +146,7 @@ pub mod capture {
     ///
     /// # Errors
     ///
-    /// [`crate::Error::Config`] if something else has already claimed this
+    /// [`crate::core::Error::Config`] if something else has already claimed this
     /// build's capture table under [`CAPTURE_NAME`].
     pub fn install(options: &mut BuildOptions) -> Result<()> {
         install_classes(options, &classes())

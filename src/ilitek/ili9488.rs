@@ -329,12 +329,12 @@
 //! does: Krux mirrors its landscape drawing with `MY` (under `MV`) and the
 //! same `width - x - w`.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SpiSlave, buses as spi_buses,

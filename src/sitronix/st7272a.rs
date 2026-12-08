@@ -124,10 +124,10 @@
 //!
 //! No emulator was consulted (`ROADMAP.md` §1).
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
-use core::fmt;
 
 use crate::bus::spi::{
     BitOrder, ChipSelect, Format, Mode, SlavePins, SpiSlave, buses, pin as spi_pin,
@@ -1085,7 +1085,7 @@ impl State {
     fn process(regs: &Registers, rgb: [u8; 3]) -> [u8; 3] {
         let [mut r, g, mut b] = rgb;
         if regs.swap_rb() {
-            core::mem::swap(&mut r, &mut b);
+            ::core::mem::swap(&mut r, &mut b);
         }
         let contrast = regs.contrast_q6();
         // Gain first: `CONTRAST = 00h` is "contrast gain=0" (§8.2.2), which has

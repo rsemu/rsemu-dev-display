@@ -66,10 +66,10 @@
 //! module installs one interception per compiled-in class and they all capture
 //! into one table.
 
+use ::core::fmt;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::core::error::Result;
 use crate::core::props::Props;

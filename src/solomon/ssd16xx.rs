@@ -193,11 +193,11 @@
 //! the command in progress and ends an update's wait, and every word clocked
 //! while it is low is ignored and answered with an undriven `FFh`.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
@@ -535,7 +535,7 @@ impl Registers {
 /// whether it left the window and came back in at the other end.
 fn step<T>(at: &mut T, first: T, last: T, up: bool) -> bool
 where
-    T: Copy + PartialOrd + core::ops::Add<Output = T> + core::ops::Sub<Output = T> + From<u8>,
+    T: Copy + PartialOrd + ::core::ops::Add<Output = T> + ::core::ops::Sub<Output = T> + From<u8>,
 {
     if up {
         if *at >= last {

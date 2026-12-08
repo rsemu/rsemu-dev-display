@@ -65,13 +65,13 @@
 //! * Frame memory reads (`RAMRD`) answer nothing.
 //! * Power-on clears frame memory; a reset line or `SWRESET` keeps it.
 
+use ::core::fmt;
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::bus::dsi::{DataType, DsiPeripheral, DsiPort, Packet, Response, VideoFeed, dcs, expand};
 use crate::core::device::{
@@ -221,7 +221,7 @@ impl State {
 
     /// Back to the reset values, keeping frame memory and its count.
     fn soft_reset(&mut self) {
-        let gram = core::mem::take(&mut self.gram);
+        let gram = ::core::mem::take(&mut self.gram);
         let generation = self.generation + 1;
         *self = State::new();
         self.gram = gram;
@@ -290,7 +290,7 @@ impl State {
 
     fn write_pixels(&mut self, data: &[u8]) {
         let step = self.pixel_bytes();
-        let mut bytes = core::mem::take(&mut self.pending);
+        let mut bytes = ::core::mem::take(&mut self.pending);
         bytes.extend_from_slice(data);
         let whole = bytes.len() - bytes.len() % step;
         for chunk in bytes[..whole].chunks_exact(step) {
@@ -361,7 +361,7 @@ impl Inner {
     /// A write: a command and its parameters.
     fn command(&self, cmd: u8, params: &[u8]) {
         let mut st = self.state.lock();
-        let shift = core::mem::take(&mut st.shift);
+        let shift = ::core::mem::take(&mut st.shift);
         match cmd {
             OTM_SHIFT if self.variant == Variant::Otm8009a && !params.is_empty() => {
                 st.shift = params[0];
@@ -434,7 +434,7 @@ impl Inner {
     /// A read: the bytes `cmd` answers with, before the return-size cut.
     fn read(&self, cmd: u8) -> Vec<u8> {
         let mut st = self.state.lock();
-        let shift = core::mem::take(&mut st.shift);
+        let shift = ::core::mem::take(&mut st.shift);
         match cmd {
             dcs::RDDID => self.ids.to_vec(),
             dcs::RDID1 => vec![self.ids[0]],
@@ -754,7 +754,7 @@ impl Device for DsiPanel {
     fn export(&self, which: ExportId) -> Option<Export> {
         (which == ExportId::DSI_PERIPHERAL).then(|| {
             Export::Opaque(
-                Arc::new(DsiPort(self.peripheral())) as Arc<dyn core::any::Any + Send + Sync>
+                Arc::new(DsiPort(self.peripheral())) as Arc<dyn ::core::any::Any + Send + Sync>
             )
         })
     }

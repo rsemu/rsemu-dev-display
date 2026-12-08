@@ -1,0 +1,293 @@
+[package]
+name          = "rsemu-dev-display"
+version       = "0.1.0"
+edition       = "2024"
+# The floor rsemu holds to (its Cargo.toml says why); CI builds on it.
+rust-version  = "1.91"
+authors       = ["Karpeles Lab Inc."]
+license       = "MIT"
+description   = "Display controllers and panels for the rsemu emulator"
+repository    = "https://github.com/rsemu/rsemu-dev-display"
+homepage      = "https://github.com/rsemu/rsemu"
+readme        = "README.md"
+keywords      = ["emulator", "emulation", "no_std"]
+categories    = ["emulators", "no-std"]
+# What ships is what a dependent compiles: `src/` and the files it
+# `include_str!`s. Tests, docs, scripts and CI stay in the repository, and so
+# do the in-tree unit-test files, which only `cfg(test)` declares.
+exclude = [
+    "/.github",
+    "/docs",
+    "/scripts",
+    "/tests",
+    "/fuzz",
+    "/benches",
+    "/CLAUDE.md",
+    "/release-plz.toml",
+    "/CHANGELOG.md",
+    "/src/**/tests.rs",
+    "/src/**/tests/",
+    "/src/**/tests_*.rs",
+    "/src/**/*tests.rs",
+    "/src/**/conformance.rs",
+    "/machines/tests",
+]
+
+[dependencies]
+rsemu-core = { version = "0.1", default-features = false }
+rsemu-bus = { version = "0.1", default-features = false }
+rsemu-cpu-riscv = { version = "0.1", default-features = false, optional = true }
+
+[features]
+# `std` is a default feature, as in rsemu: `--no-default-features` is the
+# `no_std` build. A dependent names exactly the components it wants; every
+# component feature has the same name as in rsemu, and a name that belongs to
+# another rsemu crate is forwarded to it (docs/split/design.md §3).
+default = ["std"]
+
+# `cpu-riscv`'s `cpu-riscv`, forwarded: the code here names it.
+cpu-riscv = ["rsemu-cpu-riscv", "rsemu-cpu-riscv/cpu-riscv"]
+
+# MIPI DSI panel controllers (src/dev/dsipanel.rs): the Orise OTM8009A
+# (`orise.otm8009a`) and the Novatek NT35510 (`novatek.nt35510`), the 480x800
+# TFT drivers of the STM32F469I-DISCO's display module, on a `bus-dsi` link.
+# The DCS command set -- sleep, display on/off, inversion, CASET/PASET windowed
+# RAMWR/RAMWRC into their own frame memory, MADCTL's rotations and BGR, COLMOD
+# at 16/18/24 bits, TEON, brightness and CABC stored -- the manufacturer
+# registers (the OTM8009A's address shift, the NT35510's F0h pages) stored and
+# read back, the read-ID registers drivers use to tell the two apart, the
+# maximum return packet size, and video mode, where the glass shows the host's
+# stream. Presents the device-owned framebuffer seam, so a host shows the
+# panel. From the datasheets' DCS numbering and ST's BSD-3-Clause component
+# drivers' constants; no emulator source was consulted (ROADMAP.md S1).
+# `no_std + alloc`, no dependencies.
+dev-dsi-panel = ["rsemu-bus/bus-dsi"]
+
+# The ILITEK ILI9488 (src/dev/ilitek/ili9488.rs): the 320x480 colour TFT
+# controller of the common 3.5" module, on its 3-line serial interface -- nine
+# bit words whose first bit is D/CX. Like `dev-st77xx` it holds the picture, so
+# it presents the device-owned framebuffer seam of `src/dev/lcd/panel.rs`, and a
+# board that names `ilitek.ili9488` gets a screen a host can capture.
+#
+# Covers the part of the command set of ILI9488 data sheet v1.00 that reaches
+# frame memory -- CASET/PASET windowed RAMWR with its wrap and its
+# continuation, MADCTL's MY/MX/MV and BGR, COLMOD at 18 and 16 bits, sleep and
+# display on/off, SWRESET and the RESX pin -- and the reads a driver uses to
+# check its link: RAMRD and the power-mode, MADCTL and pixel-format read-backs,
+# shifted out on SDA at SCL's falling edges, eight bits a byte, for as long as
+# CSX stays low. That is the one thing its pins do that a word-level SPI slave
+# cannot say, so the part has its own bit-level pins, and a word arriving
+# through an SPI bus is clocked through the same shift register. Gamma, power
+# and timing commands are accepted and their parameters stored; the ID reads
+# are not answered.
+#
+# Also the ILI9486 (`variant = "ili9486"`, data sheet V0.01), with INVON/INVOFF
+# and a `glass` polarity, and two more interfaces: `spi4` (bytes and a D/CX
+# pin) and `i8080-8`, the 8-bit 8080 MCU bus reached a byte a frame through an
+# SPI bus with D/CX on a GPIO -- the Kendryte K210's SPI0 in octal frame
+# format, as on the Sipeed Maix Amigo.
+# Needs `bus-spi`. `no_std + alloc`, no dependencies.
+dev-ili9488 = ["rsemu-bus/bus-spi"]
+
+# A generic RGB scanout engine (src/dev/lcd): the half of a display path that
+# owns *where the pixels are* — a framebuffer base in an address space, a
+# geometry, a pixel format, a stride, and a frame period derived from a clock
+# domain — reading guest memory directly and presenting `host::display::Scanout`.
+# The parallel-RGB link itself is deliberately **not** modelled: no guest can
+# observe a pixel clock or a DE edge, so it is three numbers rather than a bus.
+# A real SoC's display controller is a thin register wrapper over this engine.
+# `no_std + alloc`, no dependencies.
+dev-lcdc = []
+
+# A Sharp Memory-in-Pixel LCD (src/dev/sharp_memlcd.rs, `sharp.memlcd`): the
+# LS013B7DH03, LS018B7DH02 and their family, one bit a pixel held in the glass
+# itself. The mode byte (data update, VCOM, all clear), LSB-first line
+# addresses from 1, multi-line frames, the 16-bit header with the LS018B7DH02's
+# nine-bit address, active-high SCS, VCOM from M1 or the EXTCOMIN pin (counted,
+# so a firmware that never reverses it shows), DISP, and the panel size and
+# layout chosen by a `model` property. Presents the device-owned framebuffer
+# seam of `src/dev/lcd/panel.rs`, so a host shows it like any smart panel.
+# Needs `bus-spi`. `no_std + alloc`, no dependencies.
+dev-sharp-memlcd = ["rsemu-bus/bus-spi"]
+
+# The Solomon Systech SSD1306/SSD1309/SSD1312 and the Sino Wealth SH1106 and
+# SH1107 (src/dev/solomon): the 128x64 monochrome OLED on more hobby boards than any
+# other display. Unlike `dev-st7272a` this part **owns its own framebuffer** --
+# the picture is in the controller's GDDRAM and the guest sends it a byte at a
+# time over a serial bus, so nothing dirties a guest page and the pixels are
+# architectural state that has to be in the snapshot. That seam is
+# `src/dev/lcd/panel.rs` and `src/host/display/panel.rs`, designed here and
+# meant to be reused by every later smart panel.
+#
+# Covers the page-addressed GDDRAM of datasheet Rev 1.1 §8.7, all three
+# addressing modes with their exact wrap rules (§10.1.3), the full command set
+# with its parameter counts, contrast/invert/entire-on/display-off, segment
+# remap, COM scan direction, multiplex ratio, display start line and offset --
+# and the SH1106's 132-column RAM with the two-column visible offset, which is
+# the single most misimplemented thing about this family -- and the SH1107's
+# 128x128 RAM, whose columns drive the commons and pages the segments; the
+# SSD1309's seven-byte scroll setups, content scroll and command lock; and the
+# SSD1312's COM-page and SEG-page addressing modes.
+#
+# **Both transports**, which is why it needs both bus features: 4-wire SPI with
+# D/C as an ordinary wire, 3-wire SPI where D/C is the first of nine bits, and
+# I2C where a control byte selects command-versus-data. Needs `bus-spi` and
+# `bus-i2c`. `no_std + alloc`, no dependencies.
+dev-ssd1306 = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i2c"]
+
+# The Solomon Systech SSD1322 (src/dev/solomon/ssd1322.rs): the 480x128
+# sixteen-level greyscale OLED controller, here on the 256x64 module a KeepKey
+# carries. A smart panel like `dev-ssd1306` -- GDDRAM is the controller's, four
+# bits a pixel -- presenting the device-owned framebuffer seam of
+# `src/dev/lcd/panel.rs`. Covers Table 9-1's command set with its parameters
+# sent as data: the column/row window and its wrap in both increment modes, the
+# nibble and column re-maps of Figure 10-5, COM scan direction, start line,
+# offset and multiplex ratio, display modes A4h-A7h, sleep, the greyscale table
+# (B8h then 00h, or B9h) through contrast and master current, the command lock,
+# and GDDRAM reads after 5Dh with their dummy read. Transports: the 8-bit 8080
+# bus through `bus-i8080` -- a mapped port, or the GPIO pins an STM32F205 in
+# LQFP64 bit-bangs -- 4-wire SPI with a D/C# pin, and 3-wire SPI. Written from
+# the SSD1322 datasheet Rev 1.2. Needs `bus-spi` and `bus-i8080`.
+# `no_std + alloc`, no dependencies.
+dev-ssd1322 = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
+
+# A Solomon Systech SSD16xx-class black-and-white e-paper controller
+# (src/dev/solomon/ssd16xx.rs): the panel on an e-reader, a shelf label or a
+# badge. A smart panel like `dev-ssd1306`, presenting the same device-owned
+# framebuffer seam of `src/dev/lcd/panel.rs`, with the one difference e-paper
+# makes: writing display RAM changes nothing a viewer sees. The glass keeps its
+# last picture until the guest runs an *update*, which latches the
+# black-and-white RAM onto it and holds the BUSY pin high for a configurable
+# number of device-clock ticks -- so a driver's wait-for-BUSY loop has something
+# to wait for, and a host redraws once per update rather than once per byte.
+#
+# Covers the windowed RAM with its byte-wide X and 16-bit Y address counters,
+# the data entry mode in all four directions and either counter first, both
+# RAMs with read-back, the regular-pattern fills, the update's RAM option, the
+# temperature register, the status read, software and pin reset (which keep the
+# picture), and the board facts no command can see: which way the sources run
+# and how the gates are bonded. Modelled from the command sequence a driver for
+# such a panel issues and cross-checked against the SSD1683, SSD1680 and SSD1681
+# data sheets; the module docs say for each command whether it is modelled or
+# only stored, and list where the model and the data sheets differ. 4-wire SPI
+# with a D/C pin. Needs `bus-spi`. `no_std + alloc`, no dependencies.
+dev-ssd16xx = ["rsemu-bus/bus-spi"]
+
+# The Sitronix ST7272A (src/dev/sitronix): a 320RGBx240 dual-gate TFT panel
+# driver, configured over 3-wire SPI. Its **SPI carries registers only** —
+# power, gamma, contrast, brightness, scan direction, standby — while pixels
+# arrive on a separate parallel-RGB input, which is what makes it unlike an
+# ST7735 or ST7789 and why this device has no framebuffer and no scanout. The
+# full register map of datasheet v0.5 §8.1, VSYNC-latched command shadowing
+# (§7.1(c)), the BIST patterns (§12.1), and the colour pipeline of §8.2.2-§8.2.7
+# so a firmware that dims the panel produces a dimmer picture. Needs `bus-spi`.
+dev-st7272a = ["rsemu-bus/bus-spi"]
+
+# The Sitronix ST7789/ST7789V and ST7735/ST7735S (src/dev/sitronix/st77xx.rs):
+# the 240x320 and 128x160 colour TFT controllers on every small IPS module. Like
+# `dev-ssd1306` and **unlike `dev-st7272a`**, this part holds the picture: frame
+# memory lives in the controller and a guest fills it over the same SPI it
+# configures the part with, so it presents the device-owned framebuffer seam of
+# `src/dev/lcd/panel.rs` rather than reading guest RAM.
+#
+# Covers the MIPI DCS command set of ST7789V datasheet v1.0 ch. 7-9 --
+# CASET/RASET windowed RAMWR with its wrap, MADCTL orientation (MV really does
+# turn the *window*, not just the picture), COLMOD at 12, 16 and 18 bits,
+# inversion, partial mode, vertical scroll, idle mode, sleep, and RDDID/RDDST/
+# RAMRD read-back through `SpiSlave`'s full-duplex answer. Commands are
+# distinguished from parameters by the D/CX pin rather than by a parameter
+# count, exactly as the silicon does, so a fourteen-parameter gamma table cannot
+# desynchronise the stream. Both SPI framings: 4-line with a D/CX wire and
+# 3-line with D/CX as the first of nine bits -- and the 8080-series parallel
+# interface (`interface = "i8080-8"` / `"i8080-16"`), a `bus-i8080` port a board
+# maps behind an external-memory chip select with D/CX on an address line, or
+# the same bus on csx/dcx/wrx/rdx/d0..d15 pins a board drives from GPIO, where
+# a sixteen-bit bus carries a whole RGB565 (or 4-4-4) pixel per strobe and
+# RDDID/RAMRD read back over the same lines. With `te = true` (or, as before,
+# just a clock domain) an ST7789 drives its tearing-effect output from a
+# scheduled panel scan, timed by PORCTRL and FRCTRL2 on its 10 MHz internal
+# oscillator (ST7789VW 9.2.18), edge-exact in virtual time; without either it
+# has no scan at all. Needs `bus-spi` and `bus-i8080`. `no_std + alloc`, no
+# dependencies.
+dev-st77xx = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
+
+# The name `dev-stm32-ltdc`, which `rsemu-dev-stm32` owns: a flag here, because the code
+# here checks it; `rsemu-dev-stm32` turns it on in this crate where it depends on it.
+dev-stm32-ltdc = []
+
+# An UltraChip UC81xx-class e-paper timing controller on SPI
+# (src/dev/ultrachip/uc81xx.rs): the third kind of display. Like `dev-ssd1306`
+# and `dev-st77xx` the picture lives in the controller and it presents the
+# device-owned framebuffer seam of `src/dev/lcd/panel.rs`; unlike them, writing
+# image memory shows nothing. The glass takes a rectangle of it only on a
+# display refresh, and the part is then busy -- a status flag and a `busy`
+# output -- for a number of device-clock ticks the board states.
+#
+# Covers chip-select framing with no data/command line, the data window, pixel
+# data at one, two and four bits a pixel into four-bit grey image memory, the
+# windowed refresh, the revision and status reads, power on and off as storage,
+# a reset pin, and a view of the glass (a rectangle, turned by quarter turns)
+# for a panel mounted on its side. Modelled from the command sequence a driver
+# for such a panel issues: no data sheet was consulted, and the module docs say
+# which behaviours are the model's own choices and where the protocol differs
+# from the UC8151D/UC8176c/UC8179c/UC8253c data sheets. Needs `bus-spi`.
+# `no_std + alloc`, no dependencies.
+dev-uc81xx = ["rsemu-bus/bus-spi"]
+
+# The `oled-spi` board (machines/oled-spi.machine plus the classes it names): an
+# SPI controller and an SSD1306 on the far end of it, and nothing else -- **no
+# processor**, for the reason `nvme-mini` has none. Every register is reached
+# through an address space and a test drives those directly, which is how a
+# driver reaches them anyway, and a failure on a board with three objects is a
+# failure in the device rather than a bisection. It is the board that makes the
+# device-owned framebuffer reachable end to end: `tests/oled_panel.rs` clocks a
+# real initialisation sequence and a real frame down a real SPI link and
+# captures the picture through `host::display::panel`. Adds no dependencies.
+machine-oled-spi = ["rsemu-bus/bus-spi", "dev-ssd1306", "rsemu-bus/bus-i2c"]
+
+# The `spi-panel` board (machines/spi-panel.machine plus the classes it names):
+# an RV32 hart, RAM holding a framebuffer, an SPI controller, a Sitronix ST7272A
+# on the far end of it, and a scanout engine that turns the framebuffer into a
+# picture. It models no product — it exists so the SPI bus and the display
+# devices have somewhere real to run, and so `rsemu run spi-panel` draws
+# something. The machine file writes down which SPI modelling style it uses, and
+# `-p link=transactional` switches it. Adds no dependencies.
+machine-spi-panel = ["cpu-riscv", "rsemu-bus/bus-spi", "dev-st7272a", "dev-lcdc"]
+
+# The `tft-spi` board (machines/tft-spi.machine plus the classes it names):
+# `oled-spi`'s colour twin -- an SPI controller and an ST7789 on the far end of
+# it, no processor, and the same argument for both. It exists so the ST77xx's
+# windowed writes, MADCTL rotation and read-back have somewhere a driver can
+# reach them the way a driver does, and so `tests/tft_panel.rs` can clock a real
+# frame down a real SPI link and capture the picture through
+# `host::display::panel`. Adds no dependencies.
+machine-tft-spi = ["rsemu-bus/bus-spi", "dev-st77xx", "rsemu-bus/bus-i8080"]
+
+# Pulls in `std`. Without it the crate is `no_std + alloc`, which CI builds on
+# every commit — the emulation core must never depend on `std` (ROADMAP.md §0).
+std = ["rsemu-bus/std", "rsemu-core/std", "rsemu-cpu-riscv?/std"]
+
+# The optional dependency on `rsemu-cpu-riscv`, turned on by the features that need it.
+rsemu-cpu-riscv = ["dep:rsemu-cpu-riscv"]
+
+[lints.rust]
+# Scoped `#[allow(unsafe_code)]` only in the subsystems rsemu's CLAUDE.md lists.
+unsafe_code       = "deny"
+missing_docs      = "warn"
+unreachable_pub   = "warn"
+
+[lints.clippy]
+# Guest arithmetic wraps by definition, so the intent is spelled out at every
+# site rather than inherited from the build profile.
+arithmetic_side_effects = "allow"
+
+# See rsemu's Cargo.toml: full DWARF makes the test binaries enormous.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

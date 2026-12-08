@@ -1,7 +1,7 @@
 use super::*;
 
+use ::core::sync::atomic::{AtomicBool, Ordering};
 use alloc::string::ToString;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::core::props::Value;
 use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};

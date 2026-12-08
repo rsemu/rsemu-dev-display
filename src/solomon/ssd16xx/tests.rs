@@ -447,7 +447,7 @@ fn an_interleaved_gate_order_visits_every_gate_once() {
         let mut seen = alloc::vec![false; gates as usize];
         for at in 0..gates {
             let gate = GateOrder::Interleaved.gate(at, gates) as usize;
-            assert!(!core::mem::replace(&mut seen[gate], true));
+            assert!(!::core::mem::replace(&mut seen[gate], true));
         }
     }
     // Odd lines forward, then even lines backward.
