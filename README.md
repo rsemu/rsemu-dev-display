@@ -1,5 +1,10 @@
 # rsemu-dev-display
 
+[![CI](https://github.com/rsemu/rsemu-dev-display/actions/workflows/ci.yml/badge.svg)](https://github.com/rsemu/rsemu-dev-display/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/rsemu-dev-display.svg)](https://crates.io/crates/rsemu-dev-display)
+[![docs.rs](https://img.shields.io/docsrs/rsemu-dev-display)](https://docs.rs/rsemu-dev-display)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Display controllers and panels for the rsemu emulator.
 
 Part of [rsemu](https://github.com/rsemu/rsemu), a multiplatform emulator in
