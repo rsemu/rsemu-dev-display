@@ -38,6 +38,11 @@ rsemu-core = { version = "0.2", default-features = false }
 rsemu-bus = { version = "0.2", default-features = false }
 rsemu-cpu-riscv = { version = "0.2", default-features = false, optional = true }
 
+[dev-dependencies]
+# The PNG writer the panel tests hand a captured picture to, so a reviewer can
+# open the file rather than trust a hash.
+rsemu-host = { version = "0.2", features = ["display-png"] }
+
 [features]
 # `std` is a default feature, as in rsemu: `--no-default-features` is the
 # `no_std` build. A dependent names exactly the components it wants; every
