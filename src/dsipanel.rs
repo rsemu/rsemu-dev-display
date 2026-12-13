@@ -1,13 +1,17 @@
-//! MIPI DSI panel controllers: the **Orise OTM8009A** and the **Novatek
-//! NT35510**, 480 × 800 TFT drivers with their own frame memory, on a DSI
-//! link.
+//! MIPI DSI panel controllers for the **Orise OTM8009A**, **Novatek
+//! NT35510** and **Sitronix ST7701S**.
 //!
 //! The STM32F469I-DISCO's display module (UM1932: the KM-040TMP-02-A, 4"
 //! 480 × 800) carries an OTM8009A; later revisions of the board carry an
 //! NT35510. Firmware tells them apart by reading an ID register, so one model
 //! with a [`Variant`] answers as either — the two share the MIPI DCS command
 //! set and differ in their IDs and in how their manufacturer registers are
-//! reached.
+//! reached. Both have 480 × 800 pixels of frame memory.
+//!
+//! The ST7701S drives the glass directly from the video stream. A board
+//! specifies the bonded columns and firmware programs the line count.
+//! For example, the Safe 7 uses `object lcd "sitronix.st7701s" { columns = 380 }`
+//! with Command2 BK0 `C0h 40h 00h` for 520 lines (rsemu/rsemu#248).
 //!
 //! # Sources
 //!
@@ -23,6 +27,9 @@
 //!   shift — a `00h` command whose parameter is the low byte of the next
 //!   register's address — and the NT35510's through the `F0h` page select
 //!   (`55h AAh 52h 08h` and the page number).
+//! * Sitronix ST7701S v1.1 §§1–2 (480 source columns without display RAM),
+//!   §12.3.1 (`CND2BKxSEL`) and §12.3.2.7 (`LNESET`, including delta lines).
+//!   Its module IDs are OTP values, modelled as zero unless the board sets them.
 //! * [`crate::bus::dsi`] for the link and the data types.
 //!
 //! **No emulator source of any licence was consulted**, and nothing of the
@@ -43,8 +50,8 @@
 //! cut to the maximum return packet size the host set (one byte out of
 //! reset, as MIPI DSI defines it).
 //!
-//! *Stored and inert:* every manufacturer register (gamma, power, timing —
-//! analogue settings with no digital consequence), `TEON`'s mode, `STESL`,
+//! *Stored and inert:* manufacturer settings for gamma, power, porch,
+//! inversion timing and gate driving, `TEON`'s mode, `STESL`,
 //! `WRDISBV`, `WRCTRLD`, `WRCABC`, `WRCABCMB`, idle and partial mode.
 //! `TEON` turns the tearing-effect report on for a host that asks
 //! ([`DsiPeripheral::tearing_effect`]); the scan that would time it is not
@@ -62,6 +69,9 @@
 //! * A generic write is taken as the DCS write it would be on the wire — the
 //!   first byte the command, the rest its parameters — which is how both
 //!   parts' manufacturer commands arrive.
+//! * The ST7701S ignores `RAMWR`/`RAMWRC` and goes dark without video.
+//!   Its Command2 bank stays selected across DCS reads and writes. Only
+//!   BK0's `LNESET` sets the line count, which resets to 864.
 //! * Frame memory reads (`RAMRD`) answer nothing.
 //! * Power-on clears frame memory; a reset line or `SWRESET` keeps it.
 
@@ -89,13 +99,15 @@ use crate::machine::validate::{ClassSchema, PropSchema};
 pub const OTM8009A_CLASS_NAME: &str = "orise.otm8009a";
 /// The NT35510's class name.
 pub const NT35510_CLASS_NAME: &str = "novatek.nt35510";
+/// The ST7701S's class name.
+pub const ST7701S_CLASS_NAME: &str = "sitronix.st7701s";
 
 /// The snapshot chunk version.
 const STATE_VERSION: u32 = 1;
 
-/// The glass: 480 × 800, portrait.
+/// The width of a 480 × 800 panel and the ST7701S's source column count.
 pub const WIDTH: u32 = 480;
-/// The glass's height.
+/// The height of a panel with frame memory.
 pub const HEIGHT: u32 = 800;
 
 /// `OTM8009A_ID`: what `RDID1` reads on an OTM8009A.
@@ -111,6 +123,9 @@ const MADCTL_BGR: u8 = 1 << 3;
 
 /// The OTM8009A's address-shift command, which DCS calls `NOP`.
 const OTM_SHIFT: u8 = 0x00;
+/// ST7701S manufacturer register keys. The selector itself is unbanked.
+const ST_BANK_SELECT: u16 = 0xff00;
+const ST_LNESET: u16 = 0xc000;
 
 /// Which part this is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +135,8 @@ pub enum Variant {
     Otm8009a,
     /// Novatek NT35510.
     Nt35510,
+    /// Sitronix ST7701S, a video-mode panel with Command2 banks.
+    St7701s,
 }
 
 impl Variant {
@@ -129,6 +146,7 @@ impl Variant {
         match self {
             Variant::Otm8009a => OTM8009A_CLASS_NAME,
             Variant::Nt35510 => NT35510_CLASS_NAME,
+            Variant::St7701s => ST7701S_CLASS_NAME,
         }
     }
 
@@ -138,6 +156,7 @@ impl Variant {
         match self {
             Variant::Otm8009a => [OTM8009A_ID, 0, 0],
             Variant::Nt35510 => [0, NT35510_ID, 0],
+            Variant::St7701s => [0; 3],
         }
     }
 }
@@ -145,7 +164,7 @@ impl Variant {
 /// Everything a snapshot carries.
 #[derive(Clone, PartialEq, Eq)]
 struct State {
-    /// Frame memory, 24 bits a pixel, row-major in the glass's own frame.
+    /// Frame memory, 24 bits a pixel, row-major. Empty on the ST7701S.
     gram: Vec<[u8; 3]>,
     sleeping: bool,
     display_on: bool,
@@ -172,7 +191,7 @@ struct State {
     max_return: u16,
     /// The OTM8009A's address shift for the next command.
     shift: u8,
-    /// Manufacturer registers, by `(command << 8) | shift`.
+    /// Manufacturer registers, by `(command << 8) | shift` or the ST7701S bank.
     vendor: BTreeMap<u16, Vec<u8>>,
     /// Content changes, for [`Panel::generation`].
     generation: u64,
@@ -191,9 +210,13 @@ impl fmt::Debug for State {
 }
 
 impl State {
-    fn new() -> State {
+    fn new(variant: Variant) -> State {
         State {
-            gram: vec![[0; 3]; (WIDTH * HEIGHT) as usize],
+            gram: if variant == Variant::St7701s {
+                Vec::new()
+            } else {
+                vec![[0; 3]; (WIDTH * HEIGHT) as usize]
+            },
             sleeping: true,
             display_on: false,
             inverted: false,
@@ -220,12 +243,46 @@ impl State {
     }
 
     /// Back to the reset values, keeping frame memory and its count.
-    fn soft_reset(&mut self) {
+    fn soft_reset(&mut self, variant: Variant) {
         let gram = ::core::mem::take(&mut self.gram);
         let generation = self.generation + 1;
-        *self = State::new();
+        *self = State::new(variant);
         self.gram = gram;
         self.generation = generation;
+    }
+
+    /// Decode the ST7701S selector once for both reads and writes. CN2 clear
+    /// disables Command2 regardless of the two bank bits.
+    fn st_selector(params: &[u8]) -> Option<u8> {
+        match params {
+            [0x77, 0x01, 0, 0, select @ (0..=3 | 0x10 | 0x11 | 0x13)] => Some(*select),
+            _ => None,
+        }
+    }
+
+    /// Derive the current bank from the saved selector.
+    fn vendor_key(&self, variant: Variant, cmd: u8, shift: u8) -> Option<u16> {
+        let high = u16::from(cmd) << 8;
+        if variant != Variant::St7701s {
+            return Some(high | u16::from(shift));
+        }
+        if high == ST_BANK_SELECT {
+            return Some(high);
+        }
+        let select = Self::st_selector(self.vendor.get(&ST_BANK_SELECT)?)?;
+        (select & 0x10 != 0).then_some(high | u16::from(select & 3))
+    }
+
+    /// ST7701S §12.3.2.7. Bit 7 enables 0, 2, 4 or 6 extra lines.
+    fn lines(&self, variant: Variant) -> u32 {
+        if variant != Variant::St7701s {
+            return HEIGHT;
+        }
+        let Some(&[line, delta]) = self.vendor.get(&ST_LNESET).map(Vec::as_slice) else {
+            return 864; // Reset value 6Bh 00h.
+        };
+        let extra = if line & 0x80 != 0 { 2 * (delta & 3) } else { 0 };
+        (u32::from(line & 0x7f) + 1) * 8 + u32::from(extra)
     }
 
     /// Bytes a pixel takes in the interface format `COLMOD`'s low three bits
@@ -344,6 +401,8 @@ fn latch_pair(pair: &mut [u16; 2], params: &[u8]) {
 struct Inner {
     variant: Variant,
     ids: [u8; 3],
+    /// Source columns bonded to the glass, fixed by the module.
+    width: u32,
     state: Mutex<State>,
     /// The video stream, while a host feeds one. Wiring, not chip state.
     feed: Mutex<Option<VideoFeed>>,
@@ -367,7 +426,7 @@ impl Inner {
                 st.shift = params[0];
             }
             dcs::NOP => {}
-            dcs::SWRESET => st.soft_reset(),
+            dcs::SWRESET => st.soft_reset(self.variant),
             dcs::SLPIN => {
                 st.sleeping = true;
                 st.generation += 1;
@@ -388,6 +447,7 @@ impl Inner {
             }
             dcs::CASET => latch_pair(&mut st.columns, params),
             dcs::PASET => latch_pair(&mut st.pages, params),
+            dcs::RAMWR | dcs::RAMWRC if self.variant == Variant::St7701s => {}
             dcs::RAMWR => {
                 st.cursor = (st.columns[0], st.pages[0]);
                 st.pending.clear();
@@ -424,8 +484,21 @@ impl Inner {
             // power and timing tables are. The NT35510's page select is one
             // of these too.
             0xb0..=0xff => {
-                let key = (u16::from(cmd) << 8) | u16::from(shift);
+                let Some(key) = st.vendor_key(self.variant, cmd, shift) else {
+                    return;
+                };
+                let old_lines = match (self.variant, key) {
+                    (Variant::St7701s, ST_BANK_SELECT) if State::st_selector(params).is_none() => {
+                        return;
+                    }
+                    (Variant::St7701s, ST_LNESET) if params.len() != 2 => return,
+                    (Variant::St7701s, ST_LNESET) => Some(st.lines(self.variant)),
+                    _ => None,
+                };
                 st.vendor.insert(key, params.to_vec());
+                if old_lines.is_some_and(|old| old != st.lines(self.variant)) {
+                    st.generation += 1;
+                }
             }
             _ => {}
         }
@@ -450,8 +523,8 @@ impl Inner {
             dcs::RDCABC => vec![st.cabc],
             dcs::RDCABCMB => vec![st.cabc_min],
             0xb0..=0xff => st
-                .vendor
-                .get(&((u16::from(cmd) << 8) | u16::from(shift)))
+                .vendor_key(self.variant, cmd, shift)
+                .and_then(|key| st.vendor.get(&key))
                 .cloned()
                 .unwrap_or_else(|| vec![0]),
             _ => Vec::new(),
@@ -510,7 +583,7 @@ impl DsiPeripheral for Inner {
 
 impl Panel for Inner {
     fn geometry(&self) -> (u32, u32) {
-        (WIDTH, HEIGHT)
+        (self.width, self.state.lock().lines(self.variant))
     }
 
     fn generation(&self) -> u64 {
@@ -523,12 +596,12 @@ impl Panel for Inner {
     }
 
     fn read_row(&self, y: u32, dst: &mut [[u8; 3]]) {
-        if y >= HEIGHT {
-            return;
-        }
-        let width = (WIDTH as usize).min(dst.len());
+        let width = (self.width as usize).min(dst.len());
         let (dark, inverted, bgr) = {
             let st = self.state.lock();
+            if y >= st.lines(self.variant) {
+                return;
+            }
             (
                 st.sleeping || !st.display_on,
                 st.inverted,
@@ -551,6 +624,9 @@ impl Panel for Inner {
                     *px = feed.coding.quantize(*px);
                 }
             }
+        } else if self.variant == Variant::St7701s {
+            dst[..width].fill([0; 3]);
+            return;
         } else {
             let st = self.state.lock();
             let row = (y * WIDTH) as usize;
@@ -578,6 +654,7 @@ impl DsiPanel {
     ///
     /// * `id1`, `id2`, `id3` — what `RDID1`-`RDID3` (and `RDDID`) answer;
     ///   the part's own values by default ([`Variant::ids`]).
+    /// * `columns` — bonded columns on the ST7701S, 1 through 480 (default 480).
     ///
     /// # Errors
     ///
@@ -588,18 +665,28 @@ impl DsiPanel {
         for (i, name) in ["id1", "id2", "id3"].iter().enumerate() {
             ids[i] = r.or_range(name, u64::from(ids[i]), 0..=0xff)? as u8;
         }
+        let width = if variant == Variant::St7701s {
+            r.or_range("columns", u64::from(WIDTH), 1..=u64::from(WIDTH))? as u32
+        } else {
+            WIDTH
+        };
         r.finish()?;
-        Ok(DsiPanel::with_ids(variant, ids))
+        Ok(DsiPanel::build(variant, ids, width))
     }
 
     /// Build one directly — the route a test takes.
     #[must_use]
     pub fn with_ids(variant: Variant, ids: [u8; 3]) -> DsiPanel {
+        Self::build(variant, ids, WIDTH)
+    }
+
+    fn build(variant: Variant, ids: [u8; 3], width: u32) -> DsiPanel {
         DsiPanel {
             inner: Arc::new(Inner {
                 variant,
                 ids,
-                state: Mutex::with_rank(LockRank::DEVICE, State::new()),
+                width,
+                state: Mutex::with_rank(LockRank::DEVICE, State::new(variant)),
                 feed: Mutex::with_rank(LockRank::LEAF, None),
             }),
         }
@@ -624,6 +711,8 @@ impl DsiPanel {
     }
 
     /// A manufacturer register as last written, by `(command << 8) | shift`.
+    /// On the ST7701S the low byte is the bank number (0, 1 or 3), so
+    /// `0xc000` is BK0 LNESET, `0xc001` is BK1's C0h and `0xff00` the selector.
     #[must_use]
     pub fn vendor_register(&self, key: u16) -> Option<Vec<u8>> {
         self.inner.state.lock().vendor.get(&key).cloned()
@@ -634,6 +723,7 @@ fn class_of(variant: Variant) -> &'static DeviceClass {
     match variant {
         Variant::Otm8009a => &OTM8009A_CLASS,
         Variant::Nt35510 => &NT35510_CLASS,
+        Variant::St7701s => &ST7701S_CLASS,
     }
 }
 
@@ -650,10 +740,10 @@ impl Device for DsiPanel {
         let mut st = self.inner.state.lock();
         if kind.is_power_on() {
             let generation = st.generation + 1;
-            *st = State::new();
+            *st = State::new(self.inner.variant);
             st.generation = generation;
         } else {
-            st.soft_reset();
+            st.soft_reset(self.inner.variant);
         }
     }
 
@@ -700,11 +790,11 @@ impl Device for DsiPanel {
     }
 
     fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
-        let mut st = State::new();
+        let mut st = State::new(self.inner.variant);
         let gram = r.read_bytes()?;
         if gram.len() != st.gram.len() * 3 {
             return Err(Error::State(String::from(
-                "a DSI panel's frame memory is 480 x 800 x 3 bytes",
+                "frame memory length does not match the DSI panel",
             )));
         }
         for (px, bytes) in st.gram.iter_mut().zip(gram.as_chunks::<3>().0) {
@@ -802,6 +892,25 @@ pub static NT35510_CLASS: DeviceClass = DeviceClass {
     construct: |props| Ok(Box::new(DsiPanel::new(Variant::Nt35510, props)?)),
 };
 
+/// The `sitronix.st7701s` device class.
+pub static ST7701S_CLASS: DeviceClass = DeviceClass {
+    name: ST7701S_CLASS_NAME,
+    version: STATE_VERSION,
+    summary: "Sitronix ST7701S MIPI DSI video panel with Command2 banks and a programmable line count",
+    properties: &[
+        PROPERTIES[0],
+        PROPERTIES[1],
+        PROPERTIES[2],
+        PropertySpec {
+            name: "columns",
+            kind: ValueKind::Uint,
+            required: false,
+            summary: "bonded source columns (1 to 480, default 480)",
+        },
+    ],
+    construct: |props| Ok(Box::new(DsiPanel::new(Variant::St7701s, props)?)),
+};
+
 fn built(variant: Variant, props: &Props) -> Result<Built> {
     let device = Arc::new(DsiPanel::new(variant, props)?);
     let panel = device.panel();
@@ -823,17 +932,24 @@ pub static NT35510_PANEL: PanelClass = PanelClass {
     construct: |props| built(Variant::Nt35510, props),
 };
 
-/// Add both classes to a registry.
+/// The ST7701S's video output.
+pub static ST7701S_PANEL: PanelClass = PanelClass {
+    name: ST7701S_CLASS_NAME,
+    construct: |props| built(Variant::St7701s, props),
+};
+
+/// Add the DSI panels to a registry.
 ///
 /// # Errors
 ///
 /// If something already claimed a name.
 pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
     registry.add(&OTM8009A_CLASS)?;
-    registry.add(&NT35510_CLASS)
+    registry.add(&NT35510_CLASS)?;
+    registry.add(&ST7701S_CLASS)
 }
 
-/// Bind both classes into the machine graph.
+/// Bind the DSI panels into the machine graph.
 ///
 /// # Errors
 ///
@@ -844,19 +960,27 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
     })?;
     bindings.bind(NT35510_CLASS_NAME, |props| {
         Ok(Arc::new(DsiPanel::new(Variant::Nt35510, props)?))
+    })?;
+    bindings.bind(ST7701S_CLASS_NAME, |props| {
+        Ok(Arc::new(DsiPanel::new(Variant::St7701s, props)?))
     })
 }
 
-/// What the validator should know about both classes.
+/// What the validator should know about the DSI panels.
 #[must_use]
 pub fn schemas() -> Vec<ClassSchema> {
-    [OTM8009A_CLASS_NAME, NT35510_CLASS_NAME]
-        .iter()
+    [OTM8009A_CLASS_NAME, NT35510_CLASS_NAME, ST7701S_CLASS_NAME]
+        .into_iter()
         .map(|name| {
-            ClassSchema::new(*name)
+            let schema = ClassSchema::new(name)
                 .prop(PropSchema::new("id1", ValueKind::Uint).range(0, 0xff))
                 .prop(PropSchema::new("id2", ValueKind::Uint).range(0, 0xff))
-                .prop(PropSchema::new("id3", ValueKind::Uint).range(0, 0xff))
+                .prop(PropSchema::new("id3", ValueKind::Uint).range(0, 0xff));
+            if name == ST7701S_CLASS_NAME {
+                schema.prop(PropSchema::new("columns", ValueKind::Uint).range(1, u64::from(WIDTH)))
+            } else {
+                schema
+            }
         })
         .collect()
 }

@@ -96,13 +96,12 @@ impl Scanout for PanelScanout {
     }
 
     fn capture(&self, dst: &mut Surface) -> u64 {
+        // Read the counter before the geometry too, as firmware can
+        // reprogram the ST7701S's line count during capture.
+        let serial = self.panel.generation();
         let info = self.info();
         dst.reshape(dst.format(), info.width, info.height);
 
-        // The counter before the pixels: if the emulation thread is mid-write
-        // the surface may hold the picture *after* this one, and a serial that
-        // is never ahead of its pixels is the safe direction to err.
-        let serial = self.panel.generation();
         let mut row = vec![[0u8; 3]; info.width as usize];
         for y in 0..info.height {
             self.panel.read_row(y, &mut row);
@@ -221,6 +220,8 @@ pub mod capture {
             crate::dev::dsipanel::OTM8009A_PANEL,
             #[cfg(feature = "dev-dsi-panel")]
             crate::dev::dsipanel::NT35510_PANEL,
+            #[cfg(feature = "dev-dsi-panel")]
+            crate::dev::dsipanel::ST7701S_PANEL,
         ]
     }
 

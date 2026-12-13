@@ -75,16 +75,18 @@ use crate::core::error::Result;
 use crate::core::props::Props;
 use crate::machine::realize::Instance;
 
-/// A display controller that holds its own framebuffer.
+/// A display controller presenting its own picture, from display RAM or a
+/// DSI video stream.
 ///
 /// `Send + Sync` like every device-facing trait (`ROADMAP.md` §0): the
 /// emulation thread changes the picture and the display thread captures it.
 pub trait Panel: Send + Sync + fmt::Debug {
     /// The visible glass, in pixels: `(width, height)`.
     ///
-    /// Fixed for the life of the device. It is what the *module* shows, which
-    /// is not always what the controller stores — an SH1106 holds 132 columns
-    /// and shows 128 of them, and a 240×240 ST7789 module holds 320 rows.
+    /// The visible area can differ from the controller's storage. An SH1106
+    /// holds 132 columns and shows 128 of them. Most panels have fixed
+    /// geometry. Programming an ST7701S's line count changes its geometry
+    /// and advances [`Panel::generation`].
     fn geometry(&self) -> (u32, u32);
 
     /// How many times the visible picture has been able to change.

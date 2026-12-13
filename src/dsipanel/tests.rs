@@ -1,5 +1,4 @@
-//! Tests for the OTM8009A and NT35510, against the DCS numbering and the
-//! constants ST's component drivers give.
+//! DCS, manufacturer register and video tests for the DSI panels.
 
 use super::*;
 
@@ -13,6 +12,18 @@ fn otm() -> DsiPanel {
 
 fn nt() -> DsiPanel {
     DsiPanel::with_ids(Variant::Nt35510, Variant::Nt35510.ids())
+}
+
+fn st() -> DsiPanel {
+    DsiPanel::new(
+        Variant::St7701s,
+        &Props::new().with("columns", crate::core::props::Value::Uint(380)),
+    )
+    .unwrap()
+}
+
+fn bank(p: &DsiPanel, select: u8) {
+    dcs(p, &[0xff, 0x77, 1, 0, 0, select]);
 }
 
 fn send(p: &DsiPanel, dt: DataType, data: &[u8]) -> Response {
@@ -110,6 +121,137 @@ fn manufacturer_registers_are_stored_behind_the_shift_and_the_page() {
         Some(vec![0x55, 0xaa, 0x52, 0x08, 0x01])
     );
     assert_eq!(p.vendor_register(0xb000), Some(vec![3, 3, 3]));
+}
+
+#[test]
+fn st7701s_banks_keep_gamma_power_and_gate_settings_separate() {
+    let p = st();
+    send(&p, DataType::SET_MAX_RETURN_SIZE, &[16, 0]);
+    dcs(&p, &[0xc0, 0x40, 0]);
+    assert_eq!(p.vendor_register(0xc000), None, "Command2 off at reset");
+    bank(&p, 0x13);
+    dcs(&p, &[0xef, 8]);
+    bank(&p, 0x10);
+    dcs(&p, &[0xc0, 0x40, 0]);
+    dcs(&p, &[0xc1, 0x0d, 2]);
+    dcs(&p, &[0xc2, 0x37, 6]);
+    dcs(&p, &[0xb0; 17]);
+    bank(&p, 0x11);
+    dcs(&p, &[0xb0, 0x4d]);
+    dcs(&p, &[0xc0, 9]);
+    dcs(&p, &[0xef, 1, 2, 3]);
+    assert_eq!(read(&p, 0xb0), Response::Read(vec![0x4d]));
+    assert_eq!(read(&p, 0xc0), Response::Read(vec![9]));
+    assert_eq!(p.panel().geometry(), (380, 520));
+    assert_eq!(p.vendor_register(0xef03), Some(vec![8]));
+    assert_eq!(p.vendor_register(0xef01), Some(vec![1, 2, 3]));
+    assert_eq!(p.vendor_register(0xc100), Some(vec![0x0d, 2]));
+
+    let bytes = snapshot(&p);
+    let restored = st();
+    let reader = StateReader::new(&bytes).unwrap();
+    let chunk = reader
+        .load("lcd", ST7701S_CLASS_NAME, STATE_VERSION, &Migrations::new())
+        .unwrap();
+    Device::load(&restored, &mut chunk.reader()).unwrap();
+    assert_eq!(snapshot(&restored), bytes);
+    assert_eq!(restored.panel().geometry(), (380, 520));
+    assert_eq!(
+        read(&restored, 0xc0),
+        Response::Read(vec![9]),
+        "BK1 remains active"
+    );
+    bank(&restored, 0x10);
+    assert_eq!(read(&restored, 0xb0), Response::Read(vec![0xb0; 16]));
+    assert_eq!(read(&restored, 0xc0), Response::Read(vec![0x40, 0]));
+}
+
+#[test]
+fn st7701s_geometry_follows_only_complete_bk0_lneset_writes() {
+    let p = st();
+    assert_eq!(p.panel().geometry(), (380, 864));
+    let initial = p.panel().generation();
+    dcs(&p, &[0xff, 0x77, 2, 0, 0, 0x10]); // wrong key
+    dcs(&p, &[0xc0, 0, 0]);
+    bank(&p, 0x10);
+    dcs(&p, &[0xc0, 0x40]); // incomplete
+    assert_eq!(p.panel().generation(), initial);
+    dcs(&p, &[0xc0, 0xe9, 3]); // §12.3.2.7, (105 + 1) * 8 + 6
+    assert_eq!(p.panel().geometry(), (380, 854));
+    assert!(p.panel().generation() > initial);
+    dcs(&p, &[0xc0, 0x40, 3]); // delta disabled
+    bank(&p, 0);
+    dcs(&p, &[0xc0, 0, 0]);
+    assert_eq!(p.panel().geometry(), (380, 520));
+    dcs(&p, &[dcs::SWRESET]);
+    assert_eq!(p.panel().geometry(), (380, 864));
+    assert_eq!(p.vendor_register(0xc000), None);
+    assert_eq!(p.vendor_register(0xff00), None);
+    for n in [0, 481] {
+        let props = Props::new().with("columns", crate::core::props::Value::Uint(n));
+        assert!(DsiPanel::new(Variant::St7701s, &props).is_err());
+    }
+    let default = DsiPanel::new(Variant::St7701s, &Props::new()).unwrap();
+    assert_eq!(default.panel().geometry(), (480, 864));
+}
+
+#[test]
+fn st7701s_video_reaches_the_host_at_the_safe_7_geometry() {
+    use crate::host::display::{PixelFormat, Scanout, Surface};
+    use crate::lcd::panel_display::capture;
+
+    #[derive(Debug)]
+    struct Pattern;
+    impl PixelSource for Pattern {
+        fn active_size(&self) -> (u32, u32) {
+            (380, 520)
+        }
+        fn generation(&self) -> u64 {
+            1
+        }
+        fn read_line(&self, y: u32, dst: &mut [[u8; 3]]) {
+            for (x, px) in dst.iter_mut().enumerate() {
+                *px = [x as u8, y as u8, 0xac];
+            }
+        }
+    }
+
+    let mut catalog = crate::machine::Catalog::new();
+    crate::register(&mut catalog).unwrap();
+    let mut options = catalog.build_options();
+    capture::install(&mut options).unwrap();
+    let board = r#"machine "video" { object lcd "sitronix.st7701s" { columns = 380 } }"#;
+    let m = crate::machine::build("video", board, catalog.registry(), &options).unwrap();
+    let scanout = capture::take(&options.realize.hosts).expect("panel captured");
+    let device = m.device("lcd").unwrap().device();
+    let Some(Export::Opaque(port)) = device.export(ExportId::DSI_PERIPHERAL) else {
+        panic!("missing DSI port");
+    };
+    let link = &port.downcast_ref::<DsiPort>().unwrap().0;
+    let write = |dt, bytes: &[u8]| link.packet(&Packet::new(0, dt, bytes.to_vec()));
+    let mut surface = Surface::new(PixelFormat::RGB888, 1, 1);
+    scanout.capture(&mut surface);
+    assert_eq!((surface.width(), surface.height()), (380, 864));
+
+    // The observed sequence in rsemu/rsemu#248, omitting analogue settings.
+    write(DataType::DCS_LONG_WRITE, &[0xff, 0x77, 1, 0, 0, 0x10]);
+    write(DataType::DCS_LONG_WRITE, &[0xc0, 0x40, 0]);
+    write(DataType::DCS_LONG_WRITE, &[0xff, 0x77, 1, 0, 0, 0x11]);
+    write(DataType::DCS_SHORT_WRITE_1, &[0xc0, 9]);
+    write(DataType::DCS_SHORT_WRITE_1, &[dcs::TEON, 0]);
+    assert!(link.tearing_effect());
+    write(DataType::DCS_SHORT_WRITE_0, &[dcs::SLPOUT]);
+    link.video(Some(VideoFeed::new(Arc::new(Pattern), ColorCoding::Rgb888)));
+    scanout.capture(&mut surface);
+    assert_eq!((surface.width(), surface.height()), (380, 520));
+    assert_eq!(surface.get(379, 519), Some([0; 3]), "display off");
+    write(DataType::DCS_SHORT_WRITE_0, &[dcs::DISPON]);
+    scanout.capture(&mut surface);
+    assert_eq!(surface.get(379, 519), Some([123, 7, 0xac]));
+    link.video(None);
+    write(DataType::DCS_LONG_WRITE, &[dcs::RAMWR, 1, 2, 3]);
+    scanout.capture(&mut surface);
+    assert_eq!(surface.get(0, 0), Some([0; 3]), "no display RAM");
 }
 
 #[test]
