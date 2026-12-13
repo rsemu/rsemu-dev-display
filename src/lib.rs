@@ -147,7 +147,7 @@ pub mod machines;
 // module.
 #[allow(unused_variables)]
 pub fn register(c: &mut crate::machine::Catalog) -> crate::core::Result<()> {
-    c.family("dev-display", |c| {
+    c.versioned_family("dev-display", crate::VERSION, |c| {
         #[cfg(feature = "dev-dsi-panel")]
         c.add_classes(
             crate::dev::dsipanel::register,
