@@ -35,7 +35,7 @@ exclude = [
 
 [dependencies]
 rsemu-core = { version = "0.2.3", default-features = false }
-rsemu-bus = { version = "0.2", default-features = false }
+rsemu-bus = { version = "0.2", default-features = false, optional = true }
 rsemu-cpu-riscv = { version = "0.2", default-features = false, optional = true }
 
 [dev-dependencies]
@@ -66,7 +66,7 @@ cpu-riscv = ["rsemu-cpu-riscv", "rsemu-cpu-riscv/cpu-riscv"]
 # panel. From the datasheets' DCS numbering and ST's BSD-3-Clause component
 # drivers' constants; no emulator source was consulted (ROADMAP.md S1).
 # `no_std + alloc`, no dependencies.
-dev-dsi-panel = ["rsemu-bus/bus-dsi"]
+dev-dsi-panel = ["dep:rsemu-bus", "rsemu-bus/bus-dsi"]
 
 # The ILITEK ILI9488 (src/dev/ilitek/ili9488.rs): the 320x480 colour TFT
 # controller of the common 3.5" module, on its 3-line serial interface -- nine
@@ -92,7 +92,7 @@ dev-dsi-panel = ["rsemu-bus/bus-dsi"]
 # SPI bus with D/CX on a GPIO -- the Kendryte K210's SPI0 in octal frame
 # format, as on the Sipeed Maix Amigo.
 # Needs `bus-spi`. `no_std + alloc`, no dependencies.
-dev-ili9488 = ["rsemu-bus/bus-spi"]
+dev-ili9488 = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 
 # A generic RGB scanout engine (src/dev/lcd): the half of a display path that
 # owns *where the pixels are* — a framebuffer base in an address space, a
@@ -113,7 +113,7 @@ dev-lcdc = []
 # layout chosen by a `model` property. Presents the device-owned framebuffer
 # seam of `src/dev/lcd/panel.rs`, so a host shows it like any smart panel.
 # Needs `bus-spi`. `no_std + alloc`, no dependencies.
-dev-sharp-memlcd = ["rsemu-bus/bus-spi"]
+dev-sharp-memlcd = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 
 # The Solomon Systech SSD1306/SSD1309/SSD1312 and the Sino Wealth SH1106 and
 # SH1107 (src/dev/solomon): the 128x64 monochrome OLED on more hobby boards than any
@@ -138,7 +138,7 @@ dev-sharp-memlcd = ["rsemu-bus/bus-spi"]
 # D/C as an ordinary wire, 3-wire SPI where D/C is the first of nine bits, and
 # I2C where a control byte selects command-versus-data. Needs `bus-spi` and
 # `bus-i2c`. `no_std + alloc`, no dependencies.
-dev-ssd1306 = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i2c"]
+dev-ssd1306 = ["dep:rsemu-bus", "rsemu-bus/bus-spi", "rsemu-bus/bus-i2c"]
 
 # The Solomon Systech SSD1322 (src/dev/solomon/ssd1322.rs): the 480x128
 # sixteen-level greyscale OLED controller, here on the 256x64 module a KeepKey
@@ -154,7 +154,7 @@ dev-ssd1306 = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i2c"]
 # LQFP64 bit-bangs -- 4-wire SPI with a D/C# pin, and 3-wire SPI. Written from
 # the SSD1322 datasheet Rev 1.2. Needs `bus-spi` and `bus-i8080`.
 # `no_std + alloc`, no dependencies.
-dev-ssd1322 = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
+dev-ssd1322 = ["dep:rsemu-bus", "rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
 
 # A Solomon Systech SSD16xx-class black-and-white e-paper controller
 # (src/dev/solomon/ssd16xx.rs): the panel on an e-reader, a shelf label or a
@@ -176,7 +176,7 @@ dev-ssd1322 = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
 # data sheets; the module docs say for each command whether it is modelled or
 # only stored, and list where the model and the data sheets differ. 4-wire SPI
 # with a D/C pin. Needs `bus-spi`. `no_std + alloc`, no dependencies.
-dev-ssd16xx = ["rsemu-bus/bus-spi"]
+dev-ssd16xx = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 
 # The Sitronix ST7272A (src/dev/sitronix): a 320RGBx240 dual-gate TFT panel
 # driver, configured over 3-wire SPI. Its **SPI carries registers only** —
@@ -186,7 +186,7 @@ dev-ssd16xx = ["rsemu-bus/bus-spi"]
 # full register map of datasheet v0.5 §8.1, VSYNC-latched command shadowing
 # (§7.1(c)), the BIST patterns (§12.1), and the colour pipeline of §8.2.2-§8.2.7
 # so a firmware that dims the panel produces a dimmer picture. Needs `bus-spi`.
-dev-st7272a = ["rsemu-bus/bus-spi"]
+dev-st7272a = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 
 # The Sitronix ST7789/ST7789V and ST7735/ST7735S (src/dev/sitronix/st77xx.rs):
 # the 240x320 and 128x160 colour TFT controllers on every small IPS module. Like
@@ -214,7 +214,7 @@ dev-st7272a = ["rsemu-bus/bus-spi"]
 # oscillator (ST7789VW 9.2.18), edge-exact in virtual time; without either it
 # has no scan at all. Needs `bus-spi` and `bus-i8080`. `no_std + alloc`, no
 # dependencies.
-dev-st77xx = ["rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
+dev-st77xx = ["dep:rsemu-bus", "rsemu-bus/bus-spi", "rsemu-bus/bus-i8080"]
 
 # The name `dev-stm32-ltdc`, which `rsemu-dev-stm32` owns: a flag here, because the code
 # here checks it; `rsemu-dev-stm32` turns it on in this crate where it depends on it.
@@ -237,7 +237,7 @@ dev-stm32-ltdc = []
 # which behaviours are the model's own choices and where the protocol differs
 # from the UC8151D/UC8176c/UC8179c/UC8253c data sheets. Needs `bus-spi`.
 # `no_std + alloc`, no dependencies.
-dev-uc81xx = ["rsemu-bus/bus-spi"]
+dev-uc81xx = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 
 # The `oled-spi` board (machines/oled-spi.machine plus the classes it names): an
 # SPI controller and an SSD1306 on the far end of it, and nothing else -- **no
@@ -270,7 +270,7 @@ machine-tft-spi = ["rsemu-bus/bus-spi", "dev-st77xx", "rsemu-bus/bus-i8080"]
 
 # Pulls in `std`. Without it the crate is `no_std + alloc`, which CI builds on
 # every commit — the emulation core must never depend on `std` (ROADMAP.md §0).
-std = ["rsemu-bus/std", "rsemu-core/std", "rsemu-cpu-riscv?/std"]
+std = ["rsemu-bus?/std", "rsemu-core/std", "rsemu-cpu-riscv?/std"]
 
 # The optional dependency on `rsemu-cpu-riscv`, turned on by the features that need it.
 rsemu-cpu-riscv = ["dep:rsemu-cpu-riscv"]
