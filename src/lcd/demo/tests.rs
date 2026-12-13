@@ -46,8 +46,8 @@ fn li_puts_the_value_a_two_instruction_sequence_would() {
 #[cfg(feature = "cpu-riscv")]
 #[test]
 fn the_program_disassembles_to_the_listing() {
-    use crate::cpu::riscv::disasm::disassemble_one;
-    use crate::cpu::riscv::isa::Xlen;
+    use rsemu_cpu_riscv::disasm::disassemble_one;
+    use rsemu_cpu_riscv::isa::Xlen;
 
     let text = |index: usize| -> alloc::string::String {
         let addr = (index * 4) as u64;

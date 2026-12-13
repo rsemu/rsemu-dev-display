@@ -1,9 +1,9 @@
 //! The display-controller side of the scanout seam.
 //!
 //! [`LcdScanout`] holds an `Arc<Scanout>` — the generic RGB engine of
-//! [`crate::dev::lcd::scanout`] — and presents it as a [`Scanout`] a host can
+//! [`crate::lcd::scanout`] — and presents it as a [`Scanout`] a host can
 //! capture. There is no colour conversion to do here, unlike
-//! [`nes`](crate::dev::ppu::display): the engine already reads the guest's framebuffer as
+//! [`nes`](https://github.com/rsemu/rsemu-dev-nes/blob/master/src/ppu/display.rs): the engine already reads the guest's framebuffer as
 //! RGB888, and [`PixelFormat::RGB888`] is a format the seam already has, so a
 //! [`Surface`] is filled straight from it.
 //!
@@ -38,8 +38,8 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec;
 
-use crate::dev::lcd::scanout::Scanout;
-use crate::host::display::{PixelFormat, Scanout as HostScanout, Surface, SurfaceInfo};
+use crate::lcd::scanout::Scanout;
+use rsemu_core::host::display::{PixelFormat, Scanout as HostScanout, Surface, SurfaceInfo};
 
 /// A [`HostScanout`] over a generic RGB scanout engine.
 #[derive(Debug, Clone)]
@@ -103,17 +103,17 @@ impl HostScanout for LcdScanout {
 /// machine. See the module docs: a seam, not a design.
 pub mod capture {
     use super::{Arc, LcdScanout, Scanout, String};
-    use crate::core::error::Result;
-    use crate::core::hosts::{Captured, HostKind, HostObjects};
-    use crate::dev::lcd::scanout::{SCANOUT_CLASS, set_frame_rate};
-    use crate::machine::{BuildOptions, Machine};
+    use crate::lcd::scanout::{SCANOUT_CLASS, set_frame_rate};
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{Captured, HostKind, HostObjects};
+    use rsemu_core::machine::{BuildOptions, Machine};
 
     /// Replace `lcd.scanout`'s constructor in `options` with one that keeps a
     /// handle, leaving every other class alone.
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if something else has already claimed this
+    /// [`rsemu_core::Error::Config`] if something else has already claimed this
     /// build's capture table.
     pub fn install(options: &mut BuildOptions) -> Result<()> {
         let seen: Arc<Captured<Scanout>> =
@@ -176,20 +176,22 @@ pub mod capture {
     }
 }
 
-/// This adapter's [`DisplayHook`](crate::host::display::DisplayHook): how a
+/// This adapter's [`DisplayHook`](rsemu_core::host::display::DisplayHook): how a
 /// frontend finds the scanout engine's picture without naming the family.
-pub const HOOK: crate::host::display::DisplayHook = crate::host::display::DisplayHook::new(
-    "lcd.scanout",
-    crate::host::display::DisplayHook::ENGINE,
-    capture::install,
-    take_hook,
-);
+pub const HOOK: rsemu_core::host::display::DisplayHook =
+    rsemu_core::host::display::DisplayHook::new(
+        "lcd.scanout",
+        rsemu_core::host::display::DisplayHook::ENGINE,
+        capture::install,
+        take_hook,
+    );
 
 /// [`HOOK`]'s `take`: the adapter, boxed.
 fn take_hook(
-    hosts: &crate::core::hosts::HostObjects,
-    machine: &crate::machine::Machine,
-) -> Option<alloc::boxed::Box<dyn crate::host::display::Scanout>> {
-    capture::take(hosts, machine)
-        .map(|s| alloc::boxed::Box::new(s) as alloc::boxed::Box<dyn crate::host::display::Scanout>)
+    hosts: &rsemu_core::hosts::HostObjects,
+    machine: &rsemu_core::machine::Machine,
+) -> Option<alloc::boxed::Box<dyn rsemu_core::host::display::Scanout>> {
+    capture::take(hosts, machine).map(|s| {
+        alloc::boxed::Box::new(s) as alloc::boxed::Box<dyn rsemu_core::host::display::Scanout>
+    })
 }

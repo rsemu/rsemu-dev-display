@@ -4,10 +4,10 @@ use super::*;
 
 use alloc::string::ToString;
 
-use crate::bus::spi::exchange;
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_bus::spi::exchange;
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -1035,7 +1035,7 @@ fn a_snapshot_resumes_a_half_consumed_read() {
 // The 8080 parallel interface
 // ---------------------------------------------------------------------------
 
-use crate::core::space::{MemAttrs, RegionKind};
+use rsemu_core::space::{MemAttrs, RegionKind};
 
 /// `D/CX` on `FMC_A16` of a sixteen-bit STM32 bank: byte-offset bit 17.
 const DCX: u64 = 1 << 17;
@@ -1282,7 +1282,7 @@ fn rddid_reads_back_over_the_parallel_bus() {
 /// One strobe on the 8080 pins, as GPIO firmware makes it: data and `D/CX`
 /// first, then a `WRX` pulse.
 fn gpio_write(dev: &St77xx, dcx: bool, byte: u8) {
-    use crate::bus::i8080::pin as p;
+    use rsemu_bus::i8080::pin as p;
     let pins = dev.i8080_pins();
     let host = WireId(1);
     for n in 0..8 {
@@ -1295,7 +1295,7 @@ fn gpio_write(dev: &St77xx, dcx: bool, byte: u8) {
 
 /// One `RDX` pulse with `D/CX` high; what the part drove while it was low.
 fn gpio_read(dev: &St77xx) -> Option<u16> {
-    use crate::bus::i8080::pin as p;
+    use rsemu_bus::i8080::pin as p;
     let pins = dev.i8080_pins();
     let host = WireId(1);
     pins.drive(host, p::DCX, Level::High);
@@ -1469,9 +1469,9 @@ fn without_te_the_part_is_not_scheduled_and_has_no_pin() {
     let dev = tft();
     assert!(!dev.is_lazy());
     assert_eq!(Device::next_event_tick(&dev), None);
-    let ids = crate::core::wire::WireIdAllocator::new();
+    let ids = rsemu_core::wire::WireIdAllocator::new();
     let id = ids.alloc();
-    let wire = crate::core::wire::Wire::builder().source(id).build_shared();
+    let wire = rsemu_core::wire::Wire::builder().source(id).build_shared();
     assert!(dev.connect(pin::TE, WireSource::new(wire, id)).is_err());
 }
 
@@ -1603,17 +1603,17 @@ fn ste_moves_the_pulse_n_lines_into_the_frame() {
 #[test]
 fn the_te_pin_carries_the_level() {
     #[derive(Debug, Default)]
-    struct Probe(crate::core::sync::AtomicBool);
+    struct Probe(rsemu_core::sync::AtomicBool);
     impl WireSink for Probe {
         fn set_level(&self, _src: WireId, _line: u32, level: Level) {
             self.0.store(level.is_high(), Ordering::Relaxed);
         }
     }
     let dev = te_part();
-    let ids = crate::core::wire::WireIdAllocator::new();
+    let ids = rsemu_core::wire::WireIdAllocator::new();
     let id = ids.alloc();
     let probe = Arc::new(Probe::default());
-    let wire = crate::core::wire::Wire::builder()
+    let wire = rsemu_core::wire::Wire::builder()
         .source(id)
         .sink(Arc::clone(&probe) as Arc<dyn WireSink>, 0)
         .build_shared();
@@ -1695,7 +1695,7 @@ fn clocked(props: &[(&str, Value)]) -> (St77xx, Arc<TeLog>) {
         edges: Mutex::new(alloc::vec::Vec::new()),
     });
     let id = WireId(1);
-    let wire = crate::core::wire::Wire::builder()
+    let wire = rsemu_core::wire::Wire::builder()
         .source(id)
         .sink(Arc::clone(&log) as Arc<dyn WireSink>, 0)
         .build_shared();

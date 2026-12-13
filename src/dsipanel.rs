@@ -30,7 +30,7 @@
 //! * Sitronix ST7701S v1.1 §§1–2 (480 source columns without display RAM),
 //!   §12.3.1 (`CND2BKxSEL`) and §12.3.2.7 (`LNESET`, including delta lines).
 //!   Its module IDs are OTP values, modelled as zero unless the board sets them.
-//! * [`crate::bus::dsi`] for the link and the data types.
+//! * [`rsemu_bus::dsi`] for the link and the data types.
 //!
 //! **No emulator source of any licence was consulted**, and nothing of the
 //! drivers' code was taken: only the numbers above.
@@ -83,17 +83,17 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::bus::dsi::{DataType, DsiPeripheral, DsiPort, Packet, Response, VideoFeed, dcs, expand};
-use crate::core::device::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::dsi::{DataType, DsiPeripheral, DsiPort, Packet, Response, VideoFeed, dcs, expand};
+use rsemu_core::device::{
     Device, DeviceClass, Export, ExportId, PropertySpec, RealizeCtx, ResetKind,
 };
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
-use crate::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::validate::{ClassSchema, PropSchema};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
 
 /// The OTM8009A's class name.
 pub const OTM8009A_CLASS_NAME: &str = "orise.otm8009a";
@@ -943,7 +943,7 @@ pub static ST7701S_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// If something already claimed a name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&OTM8009A_CLASS)?;
     registry.add(&NT35510_CLASS)?;
     registry.add(&ST7701S_CLASS)
@@ -954,7 +954,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// If a class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(OTM8009A_CLASS_NAME, |props| {
         Ok(Arc::new(DsiPanel::new(Variant::Otm8009a, props)?))
     })?;

@@ -5,9 +5,9 @@
 //! 128×64 or 128×32 dots of white-on-black OLED, driven over 4-wire SPI, 3-wire
 //! SPI or I²C, with the picture held in the **controller's own GDDRAM** — which
 //! is the whole reason this device exists in the tree and is not another
-//! [`st7272a`](crate::dev::sitronix::st7272a). Nothing in guest memory is the
+//! [`st7272a`](crate::sitronix::st7272a). Nothing in guest memory is the
 //! screen; the guest *sends* the screen, a byte at a time, and the panel keeps
-//! it. See [`crate::dev::lcd::panel`] for what that costs and what it buys.
+//! it. See [`crate::lcd::panel`] for what that costs and what it buys.
 //!
 //! # Sources
 //!
@@ -232,7 +232,7 @@
 //! SSD1309, two for `A3h` — so a stream that uses them stays in sync, which is
 //! the failure that would actually corrupt a picture.
 //! What is missing is the motion: §10.2.3 scrolls by one column every `n`
-//! *frames*, and this device has no frames (see [`crate::dev::lcd::panel`]), so
+//! *frames*, and this device has no frames (see [`crate::lcd::panel`]), so
 //! there is no honest tick to move it on. Anything that scrolls would be a made
 //! up rate. `2Fh` therefore sets a flag a test can read and moves nothing, and
 //! this paragraph is the promise that it is a gap rather than a claim.
@@ -251,20 +251,20 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as i2c_line};
-use crate::bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses as i2c_buses};
-use crate::bus::spi::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::i2c::wires::{SlaveWires, SlaveWiresState, pin as i2c_line};
+use rsemu_bus::i2c::{Ack, Address, Direction, I2cBus, I2cSlave, buses as i2c_buses};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 #[cfg(test)]
 mod tests;
@@ -2010,7 +2010,7 @@ impl I2cSlave for Shared {
 struct ControlSink {
     shared: Arc<Shared>,
     /// The SPI pins, so a level here can catch up a master delivering a frame
-    /// late before it lands (`crate::bus::spi`, *Frame-level delivery*).
+    /// late before it lands (`rsemu_bus::spi`, *Frame-level delivery*).
     pins: Arc<SlavePins>,
     line: u32,
 }
@@ -2082,7 +2082,7 @@ impl Device for Ssd1306 {
         // **The framebuffer is architectural state**, and this is the line that
         // makes it so: a device-owned picture has no RAM device to be saved
         // with, unlike `lcd.scanout`'s, so it goes here or it is lost
-        // (`crate::dev::lcd::panel`).
+        // (`crate::lcd::panel`).
         w.write_bytes(&state.ram)?;
         w.write_u64(state.generation)?;
         let r = &state.regs;
@@ -2373,7 +2373,7 @@ pub static SSD1306_CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static SSD1306_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -2391,7 +2391,7 @@ pub static SSD1306_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&SSD1306_CLASS)
 }
 
@@ -2400,7 +2400,7 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Ssd1306::new(props)?)))
 }
 
@@ -2417,7 +2417,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered for this class.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         let ram = r.read_bytes()?;
         out.write_bytes(ram)?;
@@ -2444,8 +2444,8 @@ pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()>
 
 /// What the validator should know about `solomon.ssd1306`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("variant", ValueKind::Str).values(Variant::NAMES))
         .prop(PropSchema::new("interface", ValueKind::Str).values(Interface::NAMES))

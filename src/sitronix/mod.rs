@@ -10,7 +10,7 @@
 //! register configuration and pixels arrive on a separate parallel-RGB link.
 //! The ST77xx holds the picture, in frame memory a guest writes over the same
 //! SPI it configures the part with — which is the seam
-//! [`crate::dev::lcd::panel`] exists for. `st7272a.rs` sets out the datasheet
+//! [`crate::lcd::panel`] exists for. `st7272a.rs` sets out the datasheet
 //! evidence for its half of that.
 //!
 //! `no_std + alloc`, no dependencies, and nothing here names a colour space or
@@ -24,14 +24,14 @@ pub mod st7272a;
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-st77xx")))]
 pub mod st77xx;
 
-use crate::core::error::Result;
+use rsemu_core::error::Result;
 
 /// Add every class in this module to a registry.
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if something already claimed a name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+/// [`rsemu_core::Error::Config`] if something already claimed a name.
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     #[cfg(feature = "dev-st7272a")]
     st7272a::register(registry)?;
     #[cfg(feature = "dev-st77xx")]
@@ -44,8 +44,8 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if a class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+/// [`rsemu_core::Error::Config`] if a class is already bound.
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     #[cfg(feature = "dev-st7272a")]
     st7272a::bind(bindings)?;
     #[cfg(feature = "dev-st77xx")]
@@ -56,7 +56,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 
 /// What the validator should know about this module's classes.
 #[must_use]
-pub fn schemas() -> alloc::vec::Vec<crate::machine::validate::ClassSchema> {
+pub fn schemas() -> alloc::vec::Vec<rsemu_core::machine::validate::ClassSchema> {
     alloc::vec![
         #[cfg(feature = "dev-st7272a")]
         st7272a::schema(),

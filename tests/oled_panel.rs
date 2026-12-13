@@ -29,12 +29,12 @@
 
 mod common;
 
-use crate::common::host::display::panel::{PanelScanout, capture};
-use crate::common::host::display::{PixelFormat, Scanout, Surface};
-use crate::common::machine::{Machine, catalog};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::{PixelFormat, Scanout, Surface};
+use rsemu_core::machine::Machine;
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
+use rsemu_dev_display::lcd::panel_display::{PanelScanout, capture};
 
 /// The SPI controller's register block, as the board file maps it.
 const SPI: u64 = 0x4000_0000;
@@ -73,8 +73,11 @@ fn checkerboard_byte(index: usize) -> u8 {
 
 /// Build the board and take a handle on its picture.
 fn board(link: &str, bus: &str) -> (Machine, PanelScanout) {
-    let entry = catalog::machine("oled-spi").expect("this build ships oled-spi");
-    let mut options = catalog::build_options().expect("the catalog agrees with itself");
+    let catalog = common::catalog();
+    let entry = catalog
+        .machine("oled-spi")
+        .expect("this build ships oled-spi");
+    let mut options = catalog.build_options();
     options
         .resolve
         .params
@@ -85,9 +88,9 @@ fn board(link: &str, bus: &str) -> (Machine, PanelScanout) {
         .push((String::from("spibus"), String::from(bus)));
 
     capture::install(&mut options).expect("the interception installs");
-    let registry = catalog::registry().expect("a registry");
-    let machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
-        .expect("it realizes");
+    let machine =
+        rsemu_core::machine::build(entry.name, entry.source, catalog.registry(), &options)
+            .expect("it realizes");
     let picture = capture::take(&options.realize.hosts).expect("the board has a panel");
     (machine, picture)
 }
@@ -284,7 +287,7 @@ fn the_picture_encodes_to_a_png_a_person_can_open() {
     paint(&mut machine);
     let surface = frame(&picture);
 
-    let png = crate::common::host::display::png::encode(&surface).expect("it encodes");
+    let png = rsemu_host::display::png::encode(&surface).expect("it encodes");
     assert!(
         png.starts_with(&[0x89, b'P', b'N', b'G']),
         "a PNG signature"

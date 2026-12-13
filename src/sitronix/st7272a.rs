@@ -114,7 +114,7 @@
 //! # Where the pixels come from
 //!
 //! Nowhere, here. This device has no picture path and no
-//! [`Scanout`](crate::host::display::Scanout) — it cannot have one, because it
+//! [`Scanout`](rsemu_core::host::display::Scanout) — it cannot have one, because it
 //! owns no memory. Whatever drives the panel's RGB input owns the framebuffer
 //! and therefore owns the picture. [`St7272a::apply`] is the panel's half of
 //! that, ready for the display controller to call once `core::device` grows a
@@ -129,17 +129,17 @@ use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
 
-use crate::bus::spi::{
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, Mode, SlavePins, SpiSlave, buses, pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::LazyHandle;
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::LazyHandle;
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "sitronix.st7272a";
@@ -923,10 +923,10 @@ impl St7272a {
         };
         if let Some(name) = bus_name {
             let bus = buses::attach(props, &name)?;
-            if cs >= u64::from(crate::bus::spi::MAX_CHIP_SELECTS as u8) {
+            if cs >= u64::from(rsemu_bus::spi::MAX_CHIP_SELECTS as u8) {
                 return Err(bad(alloc::format!(
                     "`cs` is {cs}; an SPI bus routes {} chip selects",
-                    crate::bus::spi::MAX_CHIP_SELECTS
+                    rsemu_bus::spi::MAX_CHIP_SELECTS
                 )));
             }
             bus.attach(
@@ -1145,7 +1145,7 @@ impl Shared {
     /// Handle one 16-bit command word (§7.1).
     ///
     /// A read frame has already been answered by
-    /// [`SpiSlave::partial`](crate::bus::spi::SpiSlave::partial) by the time
+    /// [`SpiSlave::partial`](rsemu_bus::spi::SpiSlave::partial) by the time
     /// this runs, and changes nothing.
     fn command(&self, word: u32) {
         let addr = ((word >> CMD_ADDR_SHIFT) & CMD_ADDR_MASK) as u8;
@@ -1515,7 +1515,7 @@ pub static ST7272A_CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&ST7272A_CLASS)
 }
 
@@ -1524,14 +1524,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(St7272a::new(props)?)))
 }
 
 /// What the validator should know about `sitronix.st7272a`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("width", ValueKind::Uint).range(1, u64::from(u32::MAX)))
         .prop(PropSchema::new("height", ValueKind::Uint).range(1, u64::from(u32::MAX)))
@@ -1540,7 +1540,7 @@ pub fn schema() -> crate::machine::validate::ClassSchema {
         .prop(PropSchema::new("bus", ValueKind::Str))
         .prop(
             PropSchema::new("cs", ValueKind::Uint)
-                .range(0, crate::bus::spi::MAX_CHIP_SELECTS as u64 - 1),
+                .range(0, rsemu_bus::spi::MAX_CHIP_SELECTS as u64 - 1),
         )
         .port(spi_pin::SCK_NAME, PortDir::In)
         .port(spi_pin::MOSI_NAME, PortDir::In)

@@ -2,12 +2,12 @@ use super::*;
 
 use alloc::string::ToString;
 
-use crate::bus::spi::exchange;
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::sync::{AtomicU32, Ordering};
-use crate::core::wire::{Wire, WireIdAllocator};
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_bus::spi::exchange;
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::sync::{AtomicU32, Ordering};
+use rsemu_core::wire::{Wire, WireIdAllocator};
 
 // -----------------------------------------------------------------------
 // Fixtures

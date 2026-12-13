@@ -2,10 +2,10 @@
 //! on its 3-line serial interface.
 //!
 //! The controller of the common 3.5″ colour module. Like
-//! [`crate::dev::sitronix::st77xx`] and [`crate::dev::solomon::ssd1306`], **the
+//! [`crate::sitronix::st77xx`] and [`crate::solomon::ssd1306`], **the
 //! picture is in the controller**: `CASET` and `PASET` set a window, `RAMWR`
 //! streams pixels into it, and nothing in guest memory is the screen.
-//! [`crate::dev::lcd::panel`] is the seam that follows from that, and the
+//! [`crate::lcd::panel`] is the seam that follows from that, and the
 //! reasoning is written down there rather than again here.
 //!
 //! # Sources
@@ -110,7 +110,7 @@
 //! tied together outside the chip by a 3-line controller.
 //!
 //! **Reads are why this part has its own pins** rather than the ready-made
-//! [`SlavePins`](crate::bus::spi::SlavePins). After a read command the
+//! [`SlavePins`](rsemu_bus::spi::SlavePins). After a read command the
 //! controller turns `SDA` around and shifts its answer out on `SCL`'s *falling*
 //! edges (§4.2.2), eight bits a byte with no `D/CX` in front — a frame of nine
 //! bits in and eight out, which a shifter of one fixed word width cannot
@@ -212,7 +212,7 @@
 //!
 //! [`Panel::read_row`] hands out the 320 × 480 physical array, six bits widened
 //! to eight by replicating the high bits into the low ones — the convention
-//! [`FbFormat::decode`](crate::dev::lcd::scanout::FbFormat::decode) uses — and
+//! [`FbFormat::decode`](crate::lcd::scanout::FbFormat::decode) uses — and
 //! dark while the part sleeps or the display is off. Which way up a module is
 //! mounted is not the controller's business: a driver sets `MADCTL` so that
 //! what it draws lands upright on its glass, and frame memory is already in
@@ -226,7 +226,7 @@
 //! against `MADCTL`'s `BGR` bit.
 //!
 //! There is no refresh, no clock domain and no scheduler event, for the reason
-//! [`crate::dev::lcd::panel`] gives; the frame-rate command is among those
+//! [`crate::lcd::panel`] gives; the frame-rate command is among those
 //! dropped, and the tearing-effect output is not modelled.
 //!
 //! The parameters of the commands this model drops are **kept**, the last
@@ -249,7 +249,7 @@
 //! * **`INVON`/`INVOFF` are modelled** (§8.2.16, §8.2.17): "every bit is
 //!   inverted from the frame memory to the display", frame memory untouched,
 //!   off at every reset. What the glass then shows is the module's business,
-//!   the [`Glass`] property, as on [`crate::dev::sitronix::st77xx`]: an IPS
+//!   the [`Glass`] property, as on [`crate::sitronix::st77xx`]: an IPS
 //!   module is normally black, and its initialisation sends `INVON` to show
 //!   frame memory as it is. (The ILI9488 keeps dropping both commands, for
 //!   the reason given above.)
@@ -279,7 +279,7 @@
 //!   reaches it through a named SPI bus, a byte a frame — what the Kendryte
 //!   K210's SPI0 does in octal frame format, its eight data lines the bus and
 //!   its clock the write strobe (the Sipeed Maix boards'
-//!   [`k210.spi`](crate::dev::k210::spi)). There are no `DB` pins to wire and
+//!   [`k210.spi`](https://github.com/rsemu/rsemu-dev-k210/blob/master/src/spi.rs)). There are no `DB` pins to wire and
 //!   no `RDX`: the bus is written, never read.
 //!
 //! On `spi4` and `i8080-8` a word's `D/CX` is the level the `dc` pin holds
@@ -336,18 +336,18 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "ilitek.ili9488";
@@ -1746,7 +1746,7 @@ impl Device for Ili9488 {
         let state = self.shared.state.lock();
         // **The framebuffer is architectural state**: a device-owned picture
         // has no RAM device to be saved with, so it goes here or it is lost
-        // (`crate::dev::lcd::panel`).
+        // (`crate::lcd::panel`).
         w.write_bytes(&state.ram)?;
         w.write_u64(state.generation)?;
         let r = &state.regs;
@@ -1999,7 +1999,7 @@ pub static ILI9488_CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static ILI9488_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -2017,7 +2017,7 @@ pub static ILI9488_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&ILI9488_CLASS)
 }
 
@@ -2026,14 +2026,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Ili9488::new(props)?)))
 }
 
 /// What the validator should know about `ilitek.ili9488`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("variant", ValueKind::Str).values(Variant::NAMES))
         .prop(PropSchema::new("interface", ValueKind::Str).values(Interface::NAMES))
@@ -2059,7 +2059,7 @@ pub fn schema() -> crate::machine::validate::ClassSchema {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 1, |r, out| {
         let body = r.take(r.remaining())?;
         out.extend_from_slice(body);

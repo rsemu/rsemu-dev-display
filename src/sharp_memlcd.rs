@@ -107,18 +107,18 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "sharp.memlcd";
@@ -687,7 +687,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static MEMLCD_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -831,7 +831,7 @@ impl Instance for MemLcd {}
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -840,14 +840,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(MemLcd::new(props)?)))
 }
 
 /// What the validator should know about `sharp.memlcd`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("model", ValueKind::Str).values(MODELS))
         .prop(PropSchema::new("width", ValueKind::Uint).range(1, MAX_CUSTOM_WIDTH))

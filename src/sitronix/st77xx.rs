@@ -2,10 +2,10 @@
 //! its **own frame memory**, driven over SPI or the 8080-series parallel bus.
 //!
 //! 240×320 (ST7789) or 132×162 (ST7735) of 18-bit colour, on every 1.3″ to
-//! 2.8″ IPS module worth buying. Like [`crate::dev::solomon::ssd1306`] and
+//! 2.8″ IPS module worth buying. Like [`crate::solomon::ssd1306`] and
 //! unlike [`st7272a`](super::st7272a), **the picture is in the controller**:
 //! `CASET` and `RASET` set a window, `RAMWR` streams pixels into it, and
-//! nothing in guest memory is the screen. [`crate::dev::lcd::panel`] is the
+//! nothing in guest memory is the screen. [`crate::lcd::panel`] is the
 //! seam that follows from that, and the reasoning is written down there rather
 //! than twice.
 //!
@@ -141,7 +141,7 @@
 //! Expanding those six bits to the eight [`Panel::read_row`] hands out
 //! replicates the high bits into the low ones — `0x3f` becomes `0xff` rather
 //! than `0xfc`, the same convention
-//! [`FbFormat::decode`](crate::dev::lcd::scanout::FbFormat::decode) uses, and
+//! [`FbFormat::decode`](crate::lcd::scanout::FbFormat::decode) uses, and
 //! the one that keeps white white. `dev/` still names no colour: these are the
 //! channel intensities the silicon drives, and what they look like is the
 //! host's business.
@@ -150,7 +150,7 @@
 //!
 //! `interface = "i8080-8"` or `"i8080-16"` is the part with its IM pins
 //! strapped for the 8080-I MCU bus, eight or sixteen data lines. The transport
-//! is [`crate::bus::i8080`]: the device publishes a region, `i8080`, that a
+//! is [`rsemu_bus::i8080`]: the device publishes a region, `i8080`, that a
 //! board maps behind an external-memory chip select, and `dcx-bit` says which
 //! bit of the byte offset within that mapping is wired to `D/CX` — 17 for
 //! `FMC_A16` on a sixteen-bit STM32 bank. Each access that reaches the region
@@ -158,7 +158,7 @@
 //!
 //! A board with no external memory controller wires the **pins** instead:
 //! `csx`, `dcx`, `wrx`, `rdx` and `d0`…`d7` (or `d15`), driven from GPIO
-//! through [`crate::bus::i8080::Pins`]. Both front ends make the same
+//! through [`rsemu_bus::i8080::Pins`]. Both front ends make the same
 //! [`I8080Slave`] calls, so everything below holds for either; `dcx-bit` is
 //! then left out, and without it there is no `i8080` region.
 //!
@@ -227,7 +227,7 @@
 //! §9.1.26 `TEOFF`, §9.1.27 `TEON`, §9.1.35 `STE`, §9.2.3 `PORCTRL` and
 //! §9.2.18 `FRCTRL2`.
 //!
-//! The picture has no refresh to model ([`crate::dev::lcd::panel`] says why),
+//! The picture has no refresh to model ([`crate::lcd::panel`] says why),
 //! but `TE` is an *output*, and a driver that synchronises its `RAMWR` to it
 //! waits on its edges. So the pin is opt-in: `te = true` makes the device
 //! lazily advanced on its `clock`, which stands for the part's internal
@@ -325,23 +325,23 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::i8080::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::i8080::{
     BusWidth, I8080Slave, MAX_DCX_BIT, Pins as I8080Pins, Port, pin as i8080_pin,
 };
-use crate::bus::spi::{
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{MemOps, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::{BindCtx, Instance};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::{BindCtx, Instance};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{MemOps, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicBool, AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 #[cfg(test)]
 mod tests;
@@ -1965,7 +1965,7 @@ impl Shared {
 
 /// Six bits to eight, replicating the high bits into the low ones so that
 /// `0x3f` becomes `0xff` rather than `0xfc` — the convention
-/// [`FbFormat::decode`](crate::dev::lcd::scanout::FbFormat::decode) uses, and
+/// [`FbFormat::decode`](crate::lcd::scanout::FbFormat::decode) uses, and
 /// the one that keeps white white.
 /// One 5-6-5 pixel into frame memory's eighteen bits, red and blue gaining
 /// their sixth bit as `RAMCTRL.EPF` says (ST7789VW §9.2.1's 65K figure): `00`
@@ -2347,7 +2347,7 @@ impl Shared {
 
     /// What follows a byte with the state lock still held: republish, let
     /// go, and drive the pin a command may have dropped.
-    fn after_command(&self, state: crate::core::sync::MutexGuard<'_, State>) {
+    fn after_command(&self, state: rsemu_core::sync::MutexGuard<'_, State>) {
         if !self.te_on() {
             return;
         }
@@ -2502,7 +2502,7 @@ impl Device for St77xx {
         let state = self.shared.state.lock();
         // **The framebuffer is architectural state**: a device-owned picture
         // has no RAM device to be saved with, so it goes here or it is lost
-        // (`crate::dev::lcd::panel`).
+        // (`crate::lcd::panel`).
         w.write_bytes(&state.ram)?;
         w.write_u64(state.generation)?;
         let r = &state.regs;
@@ -2983,7 +2983,7 @@ pub static ST77XX_CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static ST77XX_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -3001,7 +3001,7 @@ pub static ST77XX_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&ST77XX_CLASS)
 }
 
@@ -3010,14 +3010,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(St77xx::new(props)?)))
 }
 
 /// What the validator should know about `sitronix.st77xx`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("variant", ValueKind::Str).values(Variant::NAMES))
         .prop(PropSchema::new("interface", ValueKind::Str).values(Interface::NAMES))
@@ -3041,7 +3041,7 @@ pub fn schema() -> crate::machine::validate::ClassSchema {
         .port(pin::DC, PortDir::In)
         .port(pin::RES, PortDir::In)
         .port(pin::TE, PortDir::Out)
-        // The 8080 pins (`crate::bus::i8080::pins`). The data lines go both
+        // The 8080 pins (`rsemu_bus::i8080::pins`). The data lines go both
         // ways: written by the host, driven by the part during a read.
         .port(i8080_pin::CSX_NAME, PortDir::In)
         .port(i8080_pin::DCX_NAME, PortDir::In)
@@ -3067,7 +3067,7 @@ pub fn schema() -> crate::machine::validate::ClassSchema {
 /// # Errors
 ///
 /// [`Error::State`] if a step is already registered.
-pub fn migrations(migrations: &mut crate::core::state::Migrations) -> Result<()> {
+pub fn migrations(migrations: &mut rsemu_core::state::Migrations) -> Result<()> {
     migrations.register(CLASS_NAME, 4, |r, out| {
         let body = r.take(r.remaining())?;
         out.extend_from_slice(body);

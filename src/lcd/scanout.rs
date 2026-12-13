@@ -5,8 +5,8 @@
 //! The half of a display path that owns *where the pixels are*: a framebuffer
 //! base address in some address space, a geometry, a pixel format, a stride,
 //! and a frame period derived from a clock domain. It reads guest memory
-//! directly and hands out RGB888 rows; [`crate::host::display`] turns those
-//! into a [`Surface`](crate::host::display::Surface) a host can look at.
+//! directly and hands out RGB888 rows; [`rsemu_core::host::display`] turns those
+//! into a [`Surface`](rsemu_core::host::display::Surface) a host can look at.
 //!
 //! Real hardware here is a display controller feeding a TFT panel over a
 //! parallel RGB link — pixel clock, HSYNC, VSYNC, DE and up to twenty-four data
@@ -57,17 +57,17 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
-use crate::core::error::{BusError, Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{AccessKind, LazyHandle};
-use crate::core::space::{
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind};
+use rsemu_core::error::{BusError, Error, Result};
+use rsemu_core::machine::realize::{BindCtx, Instance};
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{AccessKind, LazyHandle};
+use rsemu_core::space::{
     AccessConstraints, AddressSpace, MemAttrs, MemOps, MemResult, Region, RegionRef, RequesterId,
 };
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{AtomicU64, LockRank, Mutex, Ordering};
-use crate::core::value::{Endian, Width};
-use crate::machine::realize::{BindCtx, Instance};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{AtomicU64, LockRank, Mutex, Ordering};
+use rsemu_core::value::{Endian, Width};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "lcd.scanout";
@@ -89,7 +89,7 @@ const CTRL_MASK: u32 = CTRL_EN;
 
 /// How the *guest's* framebuffer stores a pixel.
 ///
-/// Distinct from [`crate::host::display::PixelFormat`], which is how a *host*
+/// Distinct from [`rsemu_core::host::display::PixelFormat`], which is how a *host*
 /// surface stores one: this is what the engine has to decode, that is what the
 /// host wants encoded, and conflating the two is how a display model ends up
 /// with a byte order that is right on one machine and wrong on the next.
@@ -747,7 +747,7 @@ impl Instance for Scanout {
 ///
 /// Nothing: an impossible rate leaves the period at zero, which
 /// [`Scanout::frame_period_nanos`] already documents as "not known yet" and
-/// which [`crate::host::display::Scanout::frame_period_ns`] documents as "no
+/// which [`rsemu_core::host::display::Scanout::frame_period_ns`] documents as "no
 /// fixed rate".
 pub fn set_frame_rate(engine: &Scanout, hz_num: u64, hz_den: u64) {
     if hz_num == 0 {
@@ -820,7 +820,7 @@ pub static SCANOUT_CLASS: DeviceClass = DeviceClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&SCANOUT_CLASS)
 }
 
@@ -829,14 +829,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Scanout::new(props)?)))
 }
 
 /// What the validator should know about `lcd.scanout`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(
             PropSchema::new("width", ValueKind::Uint)

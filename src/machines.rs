@@ -5,7 +5,7 @@
 
 // Every board is optional; a build with none still compiles this module.
 #[allow(unused_imports)]
-use crate::machine::{BuiltinImage, Catalog, CatalogEntry};
+use rsemu_core::machine::{BuiltinImage, Catalog, CatalogEntry};
 
 /// The `oled-spi` board, when this build has the SPI bus and an SSD1306.
 ///
@@ -58,7 +58,7 @@ static SPI_PANEL_IMAGES: [BuiltinImage; 1] = [BuiltinImage {
     name: "panel-demo",
     summary: "the board's own RV32 program: configure the panel, paint a gradient, scan it out",
     slot: "firmware",
-    bytes: crate::dev::lcd::demo::PANEL_DEMO,
+    bytes: crate::lcd::demo::PANEL_DEMO,
 }];
 
 /// Add this family's boards, chip templates and built-in images to `c`, and
@@ -69,21 +69,21 @@ static SPI_PANEL_IMAGES: [BuiltinImage; 1] = [BuiltinImage {
 /// If a board or template of the same name and different text is already in
 /// the catalog, or registering a family fails.
 #[allow(unused_variables)]
-pub(crate) fn register(c: &mut Catalog) -> crate::core::Result<()> {
+pub(crate) fn register(c: &mut Catalog) -> rsemu_core::Result<()> {
     #[cfg(feature = "machine-oled-spi")]
     {
-        crate::bus::register(c)?;
+        rsemu_bus::register(c)?;
         c.add_machine(&OLED_SPI)?;
     }
     #[cfg(feature = "machine-tft-spi")]
     {
-        crate::bus::register(c)?;
+        rsemu_bus::register(c)?;
         c.add_machine(&TFT_SPI)?;
     }
     #[cfg(feature = "machine-spi-panel")]
     {
-        crate::bus::register(c)?;
-        crate::cpu::riscv::register(c)?;
+        rsemu_bus::register(c)?;
+        rsemu_cpu_riscv::register(c)?;
         c.add_machine(&SPI_PANEL)?;
         c.add_builtins(SPI_PANEL.name, &SPI_PANEL_IMAGES);
     }

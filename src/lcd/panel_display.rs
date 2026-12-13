@@ -2,13 +2,13 @@
 //!
 //! [`PanelScanout`] holds an `Arc<dyn Panel>` — a smart panel that keeps its own
 //! display RAM, an SSD1306 or an ST7789 — and presents it as a [`Scanout`] a
-//! host can capture. [`crate::dev::lcd::panel`] argues why that is a different
-//! kind of device from [`lcd`](crate::dev::lcd::display)'s RGB engine; this module is the
+//! host can capture. [`crate::lcd::panel`] argues why that is a different
+//! kind of device from [`lcd`](crate::lcd::display)'s RGB engine; this module is the
 //! consequence.
 //!
 //! # One adapter for the whole family
 //!
-//! [`nes`](crate::dev::ppu::display), [`sms`](crate::dev::sms::display), [`gb`](crate::dev::gb::display) and [`pc`](crate::dev::pc::display)
+//! [`nes`](https://github.com/rsemu/rsemu-dev-nes/blob/master/src/ppu/display.rs), [`sms`](https://github.com/rsemu/rsemu-dev-sms/blob/master/src/display.rs), [`gb`](https://github.com/rsemu/rsemu-dev-gb/blob/master/src/display.rs) and [`pc`](https://github.com/rsemu/rsemu-dev-pc/blob/master/src/display.rs)
 //! each need their own adapter because each converts a *different* encoding: a
 //! palette index, a colour-table entry, a DAC index. A smart panel does not —
 //! its datasheet defines the map from display RAM to glass completely, so the
@@ -30,7 +30,7 @@
 //!
 //! # Getting hold of the panel
 //!
-//! Exactly as for [`lcd::capture`](crate::dev::lcd::display::capture), and for the same
+//! Exactly as for [`lcd::capture`](crate::lcd::display::capture), and for the same
 //! reason: a machine built from a description hands back `Arc<dyn Device>` and
 //! there is no route from that to a concrete type, because `Device` has no
 //! `Any` in its supertrait chain on purpose. So the host takes its handle at
@@ -48,7 +48,7 @@
 //! period to resolve.
 //!
 //! **One table, many classes.** The interception is installed once per
-//! compiled-in [`PanelClass`](crate::dev::lcd::panel::PanelClass) and every one
+//! compiled-in [`PanelClass`](crate::lcd::panel::PanelClass) and every one
 //! of them pushes into the same `Captured<dyn Panel>`, filed under
 //! [`capture::CAPTURE_NAME`]. A board with an OLED and a board with a TFT are
 //! the same call on the host side.
@@ -59,8 +59,8 @@
 use alloc::sync::Arc;
 use alloc::vec;
 
-use crate::dev::lcd::panel::Panel;
-use crate::host::display::{PixelFormat, Scanout, Surface, SurfaceInfo};
+use crate::lcd::panel::Panel;
+use rsemu_core::host::display::{PixelFormat, Scanout, Surface, SurfaceInfo};
 
 /// A [`Scanout`] over a display controller that owns its own framebuffer.
 #[derive(Debug, Clone)]
@@ -121,10 +121,10 @@ pub mod capture {
     use alloc::sync::Arc;
 
     use super::{Panel, PanelScanout};
-    use crate::core::error::Result;
-    use crate::core::hosts::{Captured, HostKind, HostObjects};
-    use crate::dev::lcd::panel::PanelClass;
-    use crate::machine::{BuildOptions, Machine};
+    use crate::lcd::panel::PanelClass;
+    use rsemu_core::error::Result;
+    use rsemu_core::hosts::{Captured, HostKind, HostObjects};
+    use rsemu_core::machine::{BuildOptions, Machine};
 
     /// The name every panel class captures under.
     ///
@@ -145,7 +145,7 @@ pub mod capture {
     ///
     /// # Errors
     ///
-    /// [`crate::core::Error::Config`] if something else has already claimed this
+    /// [`rsemu_core::Error::Config`] if something else has already claimed this
     /// build's capture table under [`CAPTURE_NAME`].
     pub fn install(options: &mut BuildOptions) -> Result<()> {
         install_classes(options, &classes())
@@ -184,14 +184,14 @@ pub mod capture {
     }
 
     /// [`take`], boxed: the `take` of every panel family's
-    /// [`DisplayHook`](crate::host::display::DisplayHook). They share one
+    /// [`DisplayHook`](rsemu_core::host::display::DisplayHook). They share one
     /// table, so whichever hook is asked first answers for all of them.
     #[must_use]
     pub fn take_hook(
         hosts: &HostObjects,
         _machine: &Machine,
-    ) -> Option<Box<dyn crate::host::display::Scanout>> {
-        take(hosts).map(|s| Box::new(s) as Box<dyn crate::host::display::Scanout>)
+    ) -> Option<Box<dyn rsemu_core::host::display::Scanout>> {
+        take(hosts).map(|s| Box::new(s) as Box<dyn rsemu_core::host::display::Scanout>)
     }
 
     /// The display family's own device classes that own a framebuffer.
@@ -203,25 +203,25 @@ pub mod capture {
     pub fn classes() -> alloc::vec::Vec<PanelClass> {
         alloc::vec![
             #[cfg(feature = "dev-ssd1306")]
-            crate::dev::solomon::ssd1306::SSD1306_PANEL,
+            crate::solomon::ssd1306::SSD1306_PANEL,
             #[cfg(feature = "dev-ssd1322")]
-            crate::dev::solomon::ssd1322::SSD1322_PANEL,
+            crate::solomon::ssd1322::SSD1322_PANEL,
             #[cfg(feature = "dev-ssd16xx")]
-            crate::dev::solomon::ssd16xx::SSD16XX_PANEL,
+            crate::solomon::ssd16xx::SSD16XX_PANEL,
             #[cfg(feature = "dev-st77xx")]
-            crate::dev::sitronix::st77xx::ST77XX_PANEL,
+            crate::sitronix::st77xx::ST77XX_PANEL,
             #[cfg(feature = "dev-uc81xx")]
-            crate::dev::ultrachip::uc81xx::UC81XX_PANEL,
+            crate::ultrachip::uc81xx::UC81XX_PANEL,
             #[cfg(feature = "dev-ili9488")]
-            crate::dev::ilitek::ili9488::ILI9488_PANEL,
+            crate::ilitek::ili9488::ILI9488_PANEL,
             #[cfg(feature = "dev-sharp-memlcd")]
-            crate::dev::sharp_memlcd::MEMLCD_PANEL,
+            crate::sharp_memlcd::MEMLCD_PANEL,
             #[cfg(feature = "dev-dsi-panel")]
-            crate::dev::dsipanel::OTM8009A_PANEL,
+            crate::dsipanel::OTM8009A_PANEL,
             #[cfg(feature = "dev-dsi-panel")]
-            crate::dev::dsipanel::NT35510_PANEL,
+            crate::dsipanel::NT35510_PANEL,
             #[cfg(feature = "dev-dsi-panel")]
-            crate::dev::dsipanel::ST7701S_PANEL,
+            crate::dsipanel::ST7701S_PANEL,
         ]
     }
 
@@ -237,10 +237,11 @@ pub mod capture {
 }
 
 /// The display family's panel hook: its own panel classes, at
-/// [`PANEL`](crate::host::display::DisplayHook::PANEL) precedence.
-pub const HOOK: crate::host::display::DisplayHook = crate::host::display::DisplayHook::new(
-    "panel",
-    crate::host::display::DisplayHook::PANEL,
-    capture::install,
-    capture::take_hook,
-);
+/// [`PANEL`](rsemu_core::host::display::DisplayHook::PANEL) precedence.
+pub const HOOK: rsemu_core::host::display::DisplayHook =
+    rsemu_core::host::display::DisplayHook::new(
+        "panel",
+        rsemu_core::host::display::DisplayHook::PANEL,
+        capture::install,
+        capture::take_hook,
+    );

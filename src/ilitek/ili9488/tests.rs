@@ -3,10 +3,10 @@ use super::*;
 use ::core::sync::atomic::{AtomicBool, Ordering};
 use alloc::string::ToString;
 
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::Wire;
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::Wire;
 
 // -----------------------------------------------------------------------
 // Fixtures

@@ -7,7 +7,7 @@
 //! | [`ssd16xx`] | `dev-ssd16xx` | an SSD16xx-class black-and-white e-paper controller: an update latches the glass, and a `BUSY` pin says for how long |
 //!
 //! These are **smart panels**: the picture lives in the controller's own
-//! display RAM, not in guest memory, which is what [`crate::dev::lcd::panel`] is for.
+//! display RAM, not in guest memory, which is what [`crate::lcd::panel`] is for.
 //!
 //! `no_std + alloc`, no dependencies, and nothing here names a colour space or
 //! a host facility.
@@ -24,14 +24,14 @@ pub mod ssd1322;
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-ssd16xx")))]
 pub mod ssd16xx;
 
-use crate::core::error::Result;
+use rsemu_core::error::Result;
 
 /// Add every class in this module to a registry.
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if something already claimed a name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+/// [`rsemu_core::Error::Config`] if something already claimed a name.
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     #[cfg(feature = "dev-ssd1306")]
     ssd1306::register(registry)?;
     #[cfg(feature = "dev-ssd1322")]
@@ -46,8 +46,8 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if a class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+/// [`rsemu_core::Error::Config`] if a class is already bound.
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     #[cfg(feature = "dev-ssd1306")]
     ssd1306::bind(bindings)?;
     #[cfg(feature = "dev-ssd1322")]
@@ -60,7 +60,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 
 /// What the validator should know about this module's classes.
 #[must_use]
-pub fn schemas() -> alloc::vec::Vec<crate::machine::validate::ClassSchema> {
+pub fn schemas() -> alloc::vec::Vec<rsemu_core::machine::validate::ClassSchema> {
     alloc::vec![
         #[cfg(feature = "dev-ssd1306")]
         ssd1306::schema(),

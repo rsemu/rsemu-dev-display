@@ -2,7 +2,7 @@
 //! panel on the far end of an SPI bus.
 //!
 //! An e-paper module is a **smart panel** like the
-//! [`ssd1306`](crate::dev::solomon::ssd1306) — the picture lives in the
+//! [`ssd1306`](crate::solomon::ssd1306) — the picture lives in the
 //! controller, the guest sends it a byte at a time — with one difference that
 //! decides the shape of this model: **writing display RAM changes nothing a
 //! viewer sees**. The glass holds the last picture it was driven to, with or
@@ -101,7 +101,7 @@
 //! it **high** are that command's parameters, or its data, or — for a read
 //! command — words the part answers on `miso`. A command is therefore
 //! delimited by the pin rather than by a parameter count, as on the
-//! [`st77xx`](crate::dev::sitronix::st77xx), and a long parameter list cannot
+//! [`st77xx`](crate::sitronix::st77xx), and a long parameter list cannot
 //! desynchronise the stream.
 //!
 //! # Display RAM
@@ -199,19 +199,19 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{Budget, Consumed};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{Budget, Consumed};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 const CLASS_NAME: &str = "solomon.ssd16xx";
@@ -1317,7 +1317,7 @@ impl Device for Ssd16xx {
         let state = &core.state;
         // **Both pictures are architectural state**: the RAM the guest is
         // filling and the frame the glass holds have no RAM device to be
-        // saved with (`crate::dev::lcd::panel`).
+        // saved with (`crate::lcd::panel`).
         w.write_bytes(&state.ram[0])?;
         w.write_bytes(&state.ram[1])?;
         w.write_bytes(&state.shown)?;
@@ -1479,7 +1479,7 @@ pub static SSD16XX_CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static SSD16XX_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -1497,7 +1497,7 @@ pub static SSD16XX_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&SSD16XX_CLASS)
 }
 
@@ -1506,14 +1506,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Ssd16xx::new(props)?)))
 }
 
 /// What the validator should know about `solomon.ssd16xx`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("sources", ValueKind::Uint).range(8, MAX_SOURCES))
         .prop(PropSchema::new("gates", ValueKind::Uint).range(1, MAX_GATES))

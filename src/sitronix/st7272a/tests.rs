@@ -5,10 +5,10 @@ use super::*;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{ChipSelect, SpiSlave, exchange};
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::core::wire::Wire;
+use rsemu_bus::spi::{ChipSelect, SpiSlave, exchange};
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::wire::Wire;
 
 /// A panel with the datasheet's own geometry and no bus attachment.
 fn panel() -> St7272a {
@@ -57,7 +57,7 @@ fn the_frame_is_the_one_section_7_1_describes() {
     assert_eq!(FRAME.order, BitOrder::MsbFirst);
     assert!(!FRAME.mode.cpol());
     assert!(!FRAME.mode.cpha());
-    assert!(FRAME.mode.samples_on(crate::core::wire::Level::High));
+    assert!(FRAME.mode.samples_on(rsemu_core::wire::Level::High));
 }
 
 #[test]
@@ -502,7 +502,7 @@ fn the_panel_attaches_to_a_named_bus_at_the_chip_select_it_is_given() {
 
     // The panel opens its bus in the host objects its `Props` was read against
     // — this test's own, so nothing else in the binary can be on this bus.
-    let hosts = Arc::new(crate::core::HostObjects::new());
+    let hosts = Arc::new(rsemu_core::HostObjects::new());
     let name = "spi0";
     let panel = St7272a::new(
         &Props::new()
@@ -565,7 +565,7 @@ fn the_panel_drives_only_miso() {
     let err = panel
         .connect(
             "sck",
-            crate::core::wire::WireSource::new(
+            rsemu_core::wire::WireSource::new(
                 Wire::builder().source(WireId::new(1)).build_shared(),
                 WireId::new(1),
             ),

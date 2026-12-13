@@ -4,9 +4,9 @@ use super::*;
 
 use alloc::string::ToString;
 
-use crate::core::props::Value;
-use crate::core::space::{RamStore, RegionKind, UnassignedPolicy};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
+use rsemu_core::props::Value;
+use rsemu_core::space::{RamStore, RegionKind, UnassignedPolicy};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 /// A 16 KiB address space with RAM at 0, and the engine bound to it.
 ///
@@ -388,8 +388,8 @@ fn an_engine_with_no_address_space_shows_nothing() {
             .with("height", Value::Uint(4)),
     )
     .unwrap();
-    let mut deferred = crate::core::device::Deferred::new();
-    let ctx_hosts = crate::core::HostObjects::new();
+    let mut deferred = rsemu_core::device::Deferred::new();
+    let ctx_hosts = rsemu_core::HostObjects::new();
     let mut ctx = RealizeCtx::new("lcdc", RequesterId::ANONYMOUS, &mut deferred, &ctx_hosts);
     engine
         .realize(&mut ctx)

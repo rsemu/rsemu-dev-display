@@ -20,11 +20,11 @@
 
 mod common;
 
-use crate::common::host::display::lcd::{LcdScanout, capture};
-use crate::common::host::display::{PixelFormat, Scanout, Surface};
-use crate::common::machine::{Machine, catalog};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::host::display::{PixelFormat, Scanout, Surface};
+use rsemu_core::machine::Machine;
 use rsemu_dev_display::lcd::demo::{PANEL_DEMO, demo_pixel};
+use rsemu_dev_display::lcd::display::{LcdScanout, capture};
 
 /// How wide and tall the board's panel is.
 const WIDTH: u32 = 320;
@@ -38,8 +38,11 @@ const HEIGHT: u32 = 240;
 /// `HostObjects`, so two boards booted at once have two `spi0`s and two panels.
 /// `two_boards_at_once_are_two_panels` is the assertion.
 fn boot(link: &str, bus: &str) -> (Machine, LcdScanout) {
-    let entry = catalog::machine("spi-panel").expect("this build ships spi-panel");
-    let mut options = catalog::build_options().expect("the catalog agrees with itself");
+    let catalog = common::catalog();
+    let entry = catalog
+        .machine("spi-panel")
+        .expect("this build ships spi-panel");
+    let mut options = catalog.build_options();
     options.realize.media.insert("firmware", PANEL_DEMO);
     options
         .resolve
@@ -51,9 +54,9 @@ fn boot(link: &str, bus: &str) -> (Machine, LcdScanout) {
         .push((String::from("spibus"), String::from(bus)));
 
     capture::install(&mut options).expect("the interception installs");
-    let registry = catalog::registry().expect("a registry");
-    let mut machine = crate::common::machine::build(entry.name, entry.source, &registry, &options)
-        .expect("it realizes");
+    let mut machine =
+        rsemu_core::machine::build(entry.name, entry.source, catalog.registry(), &options)
+            .expect("it realizes");
     let picture =
         capture::take(&options.realize.hosts, &machine).expect("the board has a scanout engine");
 
@@ -222,7 +225,7 @@ fn the_picture_encodes_to_a_png_a_person_can_open() {
     let (_machine, picture) = boot("wired", "spi-panel-png");
     let surface = frame(&picture);
 
-    let png = crate::common::host::display::png::encode(&surface).expect("it encodes");
+    let png = rsemu_host::display::png::encode(&surface).expect("it encodes");
     assert!(
         png.starts_with(&[0x89, b'P', b'N', b'G']),
         "a PNG signature"

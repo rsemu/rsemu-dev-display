@@ -2,12 +2,12 @@
 
 use super::*;
 
-use crate::bus::i8080::pin as p;
-use crate::bus::spi::exchange;
-use crate::core::props::Value;
-use crate::core::space::{MemAttrs, RegionKind};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_bus::i8080::pin as p;
+use rsemu_bus::spi::exchange;
+use rsemu_core::props::Value;
+use rsemu_core::space::{MemAttrs, RegionKind};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 // ---------------------------------------------------------------------------
 // Fixtures

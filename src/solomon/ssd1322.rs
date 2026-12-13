@@ -3,7 +3,7 @@
 //!
 //! Like [`ssd1306`](super::ssd1306) it is a **smart panel**: the picture lives
 //! in the controller's own GDDRAM and the guest sends it, a byte at a time, so
-//! it presents the device-owned framebuffer seam of [`crate::dev::lcd::panel`].
+//! it presents the device-owned framebuffer seam of [`crate::lcd::panel`].
 //! Unlike it, a pixel is four bits, a column address covers four pixels, and
 //! the bytes on the bus pass through a greyscale table before they light
 //! anything.
@@ -19,7 +19,7 @@
 //!
 //! * **`i8080`** (§8.1.2): eight data lines, `D/C#` high for data, latched on
 //!   the rising edge of `WR#`, driven while `RD#` is low. The transport is
-//!   [`crate::bus::i8080`], so a board reaches it either as a memory-mapped
+//!   [`rsemu_bus::i8080`], so a board reaches it either as a memory-mapped
 //!   [`Port`] behind an external memory controller (give `dcx-bit` and map the
 //!   `i8080` region) or as **pins** a GPIO port bit-bangs — `csx`, `dcx`,
 //!   `wrx`, `rdx`, `d0`…`d7` — which is how the KeepKey's STM32F205, a part
@@ -158,9 +158,9 @@
 //! GPIO (`B5h`), pre-charge (`B6h`, `BBh`), `VCOMH` (`BEh`), function select
 //! (`ABh`) and partial display (`A8h`/`A9h`) are stored and saved and change
 //! no pixel. As on the SSD1306 there is no refresh to model
-//! ([`crate::dev::lcd::panel`]), so there is no clock domain and no event.
+//! ([`crate::lcd::panel`]), so there is no clock domain and no event.
 //!
-//! [`Port`]: crate::bus::i8080::Port
+//! [`Port`]: rsemu_bus::i8080::Port
 
 use ::core::fmt;
 use alloc::boxed::Box;
@@ -168,22 +168,22 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::i8080::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::i8080::{
     BusWidth, I8080Slave, MAX_DCX_BIT, Pins as I8080Pins, Port, pin as i8080_pin,
 };
-use crate::bus::spi::{
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::space::{MemOps, Region, RegionRef};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::space::{MemOps, Region, RegionRef};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 #[cfg(test)]
 mod tests;
@@ -1418,7 +1418,7 @@ impl I8080Slave for Shared {
 struct ControlSink {
     shared: Arc<Shared>,
     /// The SPI pins, so a level here catches up a master delivering a frame
-    /// late before it lands (`crate::bus::spi`, *Frame-level delivery*).
+    /// late before it lands (`rsemu_bus::spi`, *Frame-level delivery*).
     pins: Arc<SlavePins>,
     line: u32,
 }
@@ -1476,7 +1476,7 @@ impl Device for Ssd1322 {
 
     fn save(&self, w: &mut ChunkWriter<'_>) -> Result<()> {
         let state = self.shared.state.lock();
-        // The framebuffer is architectural state (`crate::dev::lcd::panel`).
+        // The framebuffer is architectural state (`crate::lcd::panel`).
         w.write_bytes(&state.ram)?;
         w.write_u64(state.generation)?;
         let r = &state.regs;
@@ -1757,7 +1757,7 @@ pub static SSD1322_CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static SSD1322_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -1775,7 +1775,7 @@ pub static SSD1322_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&SSD1322_CLASS)
 }
 
@@ -1784,14 +1784,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Ssd1322::new(props)?)))
 }
 
 /// What the validator should know about `solomon.ssd1322`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("interface", ValueKind::Str).values(Interface::NAMES))
         .prop(PropSchema::new("width", ValueKind::Uint).range(1, u64::from(SEGS)))

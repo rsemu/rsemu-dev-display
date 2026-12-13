@@ -2,9 +2,9 @@
 
 use super::*;
 
-use crate::bus::dsi::{ColorCoding, PixelSource};
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_bus::dsi::{ColorCoding, PixelSource};
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn otm() -> DsiPanel {
     DsiPanel::with_ids(Variant::Otm8009a, Variant::Otm8009a.ids())
@@ -17,7 +17,7 @@ fn nt() -> DsiPanel {
 fn st() -> DsiPanel {
     DsiPanel::new(
         Variant::St7701s,
-        &Props::new().with("columns", crate::core::props::Value::Uint(380)),
+        &Props::new().with("columns", rsemu_core::props::Value::Uint(380)),
     )
     .unwrap()
 }
@@ -94,7 +94,7 @@ fn read_id_tells_the_two_parts_apart() {
     // A board can say otherwise.
     let custom = DsiPanel::new(
         Variant::Otm8009a,
-        &Props::new().with("id2", crate::core::props::Value::Uint(0x12)),
+        &Props::new().with("id2", rsemu_core::props::Value::Uint(0x12)),
     )
     .unwrap();
     assert_eq!(read(&custom, dcs::RDID2), Response::Read(vec![0x12]));
@@ -188,7 +188,7 @@ fn st7701s_geometry_follows_only_complete_bk0_lneset_writes() {
     assert_eq!(p.vendor_register(0xc000), None);
     assert_eq!(p.vendor_register(0xff00), None);
     for n in [0, 481] {
-        let props = Props::new().with("columns", crate::core::props::Value::Uint(n));
+        let props = Props::new().with("columns", rsemu_core::props::Value::Uint(n));
         assert!(DsiPanel::new(Variant::St7701s, &props).is_err());
     }
     let default = DsiPanel::new(Variant::St7701s, &Props::new()).unwrap();
@@ -197,8 +197,8 @@ fn st7701s_geometry_follows_only_complete_bk0_lneset_writes() {
 
 #[test]
 fn st7701s_video_reaches_the_host_at_the_safe_7_geometry() {
-    use crate::host::display::{PixelFormat, Scanout, Surface};
     use crate::lcd::panel_display::capture;
+    use rsemu_core::host::display::{PixelFormat, Scanout, Surface};
 
     #[derive(Debug)]
     struct Pattern;
@@ -216,12 +216,12 @@ fn st7701s_video_reaches_the_host_at_the_safe_7_geometry() {
         }
     }
 
-    let mut catalog = crate::machine::Catalog::new();
+    let mut catalog = rsemu_core::machine::Catalog::new();
     crate::register(&mut catalog).unwrap();
     let mut options = catalog.build_options();
     capture::install(&mut options).unwrap();
     let board = r#"machine "video" { object lcd "sitronix.st7701s" { columns = 380 } }"#;
-    let m = crate::machine::build("video", board, catalog.registry(), &options).unwrap();
+    let m = rsemu_core::machine::build("video", board, catalog.registry(), &options).unwrap();
     let scanout = capture::take(&options.realize.hosts).expect("panel captured");
     let device = m.device("lcd").unwrap().device();
     let Some(Export::Opaque(port)) = device.export(ExportId::DSI_PERIPHERAL) else {

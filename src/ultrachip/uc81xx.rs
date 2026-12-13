@@ -3,7 +3,7 @@
 //! refresh is asked for.
 //!
 //! An e-paper panel is the third thing a display can be. It is a smart panel
-//! like an [`ssd1306`](crate::dev::solomon::ssd1306) — the picture lives in
+//! like an [`ssd1306`](crate::solomon::ssd1306) — the picture lives in
 //! the controller, not in guest memory — but writing image memory changes
 //! nothing anyone can see. The glass is bistable and takes a picture only
 //! when the **display refresh** command drives a waveform through it, which
@@ -211,19 +211,19 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use crate::bus::spi::{
+use crate::lcd::panel::{Built, Panel, PanelClass};
+use rsemu_bus::spi::{
     BitOrder, ChipSelect, Format, MAX_CHIP_SELECTS, Mode, SlavePins, SpiSlave, buses as spi_buses,
     pin as spi_pin,
 };
-use crate::core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
-use crate::core::error::{Error, Result};
-use crate::core::props::{Props, ValueKind};
-use crate::core::sched::{Budget, Consumed};
-use crate::core::state::{ChunkReader, ChunkWriter, Sink, Source};
-use crate::core::sync::{LockRank, Mutex};
-use crate::core::wire::{Level, WireId, WireSink, WireSource};
-use crate::dev::lcd::panel::{Built, Panel, PanelClass};
-use crate::machine::realize::Instance;
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
+use rsemu_core::error::{Error, Result};
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::sched::{Budget, Consumed};
+use rsemu_core::state::{ChunkReader, ChunkWriter, Sink, Source};
+use rsemu_core::sync::{LockRank, Mutex};
+use rsemu_core::wire::{Level, WireId, WireSink, WireSource};
 
 /// The class name a machine description writes.
 pub const CLASS_NAME: &str = "ultrachip.uc81xx";
@@ -950,7 +950,7 @@ impl Device for Uc81xx {
         {
             let state = self.shared.state.lock();
             // Both pictures are architectural state: neither has a RAM
-            // device to be saved with (`crate::dev::lcd::panel`), and the
+            // device to be saved with (`crate::lcd::panel`), and the
             // glass is not derivable from image memory — it is image memory
             // as of a refresh that may be long past.
             w.write_bytes(&state.ram)?;
@@ -1195,7 +1195,7 @@ pub static CLASS: DeviceClass = DeviceClass {
 };
 
 /// The picture-owning half of the same class, for
-/// [`host::display::panel`](crate::host::display::panel).
+/// [`panel_display`](crate::lcd::panel_display).
 pub static UC81XX_PANEL: PanelClass = PanelClass {
     name: CLASS_NAME,
     construct: |props| {
@@ -1213,7 +1213,7 @@ pub static UC81XX_PANEL: PanelClass = PanelClass {
 /// # Errors
 ///
 /// [`Error::Config`] if something already claimed the name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     registry.add(&CLASS)
 }
 
@@ -1222,14 +1222,14 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 /// # Errors
 ///
 /// [`Error::Config`] if the class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     bindings.bind(CLASS_NAME, |props| Ok(Arc::new(Uc81xx::new(props)?)))
 }
 
 /// What the validator should know about `ultrachip.uc81xx`.
 #[must_use]
-pub fn schema() -> crate::machine::validate::ClassSchema {
-    use crate::machine::validate::{ClassSchema, PortDir, PropSchema};
+pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
+    use rsemu_core::machine::validate::{ClassSchema, PortDir, PropSchema};
     ClassSchema::new(CLASS_NAME)
         .prop(PropSchema::new("width", ValueKind::Uint).range(1, MAX_SIDE))
         .prop(PropSchema::new("height", ValueKind::Uint).range(1, MAX_SIDE))

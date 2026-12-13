@@ -17,9 +17,9 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use crate::common::machine::realize::Instance;
-use crate::common::machine::{BuildOptions, Machine, catalog};
 use rsemu_core::clock::GlobalTime;
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::machine::{BuildOptions, Machine};
 use rsemu_core::space::MemAttrs;
 use rsemu_core::value::Width;
 use rsemu_core::wire::Level;
@@ -41,10 +41,11 @@ machine "tft-te" {
 
 /// Build `source`, keeping a handle on the panel it constructs.
 fn build(source: &str) -> Result<(Machine, Arc<St77xx>), String> {
+    let catalog = common::catalog();
     let captured: Arc<Mutex<Option<Arc<St77xx>>>> = Arc::new(Mutex::new(None));
     let mut options = BuildOptions::new()
-        .with_classes(catalog::classes())
-        .with_bindings(catalog::bindings().expect("this build's bindings"));
+        .with_classes(catalog.classes().clone())
+        .with_bindings(catalog.bindings().clone());
     let keep = Arc::clone(&captured);
     options.bindings.replace(
         "sitronix.st77xx",
@@ -54,9 +55,9 @@ fn build(source: &str) -> Result<(Machine, Arc<St77xx>), String> {
             Ok(tft)
         },
     );
-    let registry = catalog::registry().expect("this build's registry");
-    let machine = crate::common::machine::build("tft-te.machine", source, &registry, &options)
-        .map_err(|e| e.to_string())?;
+    let machine =
+        rsemu_core::machine::build("tft-te.machine", source, catalog.registry(), &options)
+            .map_err(|e| e.to_string())?;
     let tft = captured
         .lock()
         .unwrap()

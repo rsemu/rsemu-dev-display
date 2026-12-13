@@ -33,7 +33,7 @@
 //!   clock domain and no scheduler event**, which is also why none of these
 //!   devices is lazily advanced. See [`Panel::generation`] for what replaces
 //!   the frame counter, and
-//!   [`Scanout::frame_period_ns`](crate::host::display::Scanout::frame_period_ns)
+//!   [`Scanout::frame_period_ns`](rsemu_core::host::display::Scanout::frame_period_ns)
 //!   for what a host is told instead of a rate.
 //!
 //! # The seam itself
@@ -41,9 +41,9 @@
 //! Three methods, and deliberately the *same three* the RGB engine already
 //! answers — geometry, a monotonic counter, and a row of RGB triples. That is
 //! what lets one host adapter,
-//! [`host::display::panel`](crate::host::display::panel), serve every part that
+//! [`panel_display`](crate::lcd::panel_display), serve every part that
 //! implements this, instead of one adapter per controller the way
-//! [`host::display::nes`](crate::host::display::nes) and its siblings each need
+//! [`rsemu_dev_nes::ppu::display`](https://github.com/rsemu/rsemu-dev-nes/blob/master/src/ppu/display.rs) and its siblings each need
 //! one. They need one each because each converts a *different* encoding — a
 //! 2C02's palette index, a VDP's colour table. A smart panel has already done
 //! its own conversion by the time anyone asks: the datasheet defines the
@@ -71,9 +71,9 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::core::error::Result;
-use crate::core::props::Props;
-use crate::machine::realize::Instance;
+use rsemu_core::error::Result;
+use rsemu_core::machine::realize::Instance;
+use rsemu_core::props::Props;
 
 /// A display controller presenting its own picture, from display RAM or a
 /// DSI video stream.
@@ -100,7 +100,7 @@ pub trait Panel: Send + Sync + fmt::Debug {
     /// the glass. A command that changes neither must not bump it, or a host
     /// that draws only on change draws constantly.
     ///
-    /// It is compared against [`Surface::serial`](crate::host::display::Surface::serial),
+    /// It is compared against [`Surface::serial`](rsemu_core::host::display::Surface::serial),
     /// which is exactly what `Scanout::frame_counter` is for, so the two kinds
     /// of display device stay interchangeable to a host.
     fn generation(&self) -> u64;
@@ -109,7 +109,7 @@ pub trait Panel: Send + Sync + fmt::Debug {
     ///
     /// `dst` is `geometry().0` long; a shorter one is filled as far as it goes.
     /// A `y` past the bottom leaves it alone. **No side effects** — this is the
-    /// [`MemAttrs::debug`](crate::core::space::MemAttrs::debug) rule applied to
+    /// [`MemAttrs::debug`](rsemu_core::space::MemAttrs::debug) rule applied to
     /// a picture, and a host may capture the same frame twice.
     fn read_row(&self, y: u32, dst: &mut [[u8; 3]]);
 }
@@ -120,7 +120,7 @@ pub trait Panel: Send + Sync + fmt::Debug {
 /// The two `Arc`s are the same object; they differ only in which trait the
 /// holder needs. `construct` is a plain `fn` pointer rather than a closure so a
 /// class can declare one in a `static` beside its
-/// [`DeviceClass`](crate::core::device::DeviceClass).
+/// [`DeviceClass`](rsemu_core::device::DeviceClass).
 #[derive(Debug, Clone, Copy)]
 pub struct PanelClass {
     /// The class name a machine description writes.

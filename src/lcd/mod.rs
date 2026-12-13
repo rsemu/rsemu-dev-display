@@ -4,10 +4,10 @@
 //! | --- | --- | --- |
 //! | [`scanout`] | `dev-lcdc` | a generic parallel-RGB scanout engine: geometry, pixel format, framebuffer base, frame period |
 //! | [`demo`] | `dev-lcdc` | the `spi-panel` board's demo firmware, assembled at compile time |
-//! | [`panel`] | `dev-ssd1306`, `dev-ssd1322`, `dev-ssd16xx`, `dev-st77xx`, `dev-uc81xx`, `dev-ili9488`, `dev-sharp-memlcd`, `dev-stm32-ltdc`, `dev-dsi-panel` | the seam a **smart panel** presents: a controller that owns its own framebuffer — and the one an STM32 LTDC presents its composed layers through |
+//! | [`panel`](https://docs.rs/rsemu-dev-display/latest/rsemu_dev_display/lcd/panel/) | `dev-ssd1306`, `dev-ssd1322`, `dev-ssd16xx`, `dev-st77xx`, `dev-uc81xx`, `dev-ili9488`, `dev-sharp-memlcd`, `dev-stm32-ltdc`, `dev-dsi-panel` | the seam a **smart panel** presents: a controller that owns its own framebuffer — and the one an STM32 LTDC presents its composed layers through |
 //!
 //! Those are the two kinds of display device and they need different seams —
-//! [`panel`] is where the difference is written down.
+//! [`panel`](https://docs.rs/rsemu-dev-display/latest/rsemu_dev_display/lcd/panel/) is where the difference is written down.
 //!
 //! `no_std + alloc`, no dependencies.
 
@@ -77,14 +77,14 @@ pub mod scanout;
 #[cfg_attr(docsrs, doc(cfg(feature = "dev-lcdc")))]
 pub mod display;
 
-use crate::core::error::Result;
+use rsemu_core::error::Result;
 
 /// Add every class in this module to a registry.
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if something already claimed a name.
-pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
+/// [`rsemu_core::Error::Config`] if something already claimed a name.
+pub fn register(registry: &mut rsemu_core::Registry) -> Result<()> {
     #[cfg(feature = "dev-lcdc")]
     scanout::register(registry)?;
     let _ = registry;
@@ -95,8 +95,8 @@ pub fn register(registry: &mut crate::core::Registry) -> Result<()> {
 ///
 /// # Errors
 ///
-/// [`crate::core::Error::Config`] if a class is already bound.
-pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
+/// [`rsemu_core::Error::Config`] if a class is already bound.
+pub fn bind(bindings: &mut rsemu_core::machine::Bindings) -> Result<()> {
     #[cfg(feature = "dev-lcdc")]
     scanout::bind(bindings)?;
     let _ = bindings;
@@ -105,7 +105,7 @@ pub fn bind(bindings: &mut crate::machine::Bindings) -> Result<()> {
 
 /// What the validator should know about this module's classes.
 #[must_use]
-pub fn schemas() -> alloc::vec::Vec<crate::machine::validate::ClassSchema> {
+pub fn schemas() -> alloc::vec::Vec<rsemu_core::machine::validate::ClassSchema> {
     alloc::vec![
         #[cfg(feature = "dev-lcdc")]
         scanout::schema(),

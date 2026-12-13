@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 fn build(model: &str) -> MemLcd {
     MemLcd::new(&Props::new().with("model", model)).unwrap()

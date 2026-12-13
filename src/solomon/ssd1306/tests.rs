@@ -4,10 +4,10 @@ use super::*;
 
 use alloc::string::ToString;
 
-use crate::bus::spi::exchange;
-use crate::core::props::Value;
-use crate::core::state::{MachineShape, Migrations, StateReader, StateWriter};
-use crate::dev::lcd::panel::read_frame;
+use crate::lcd::panel::read_frame;
+use rsemu_bus::spi::exchange;
+use rsemu_core::props::Value;
+use rsemu_core::state::{MachineShape, Migrations, StateReader, StateWriter};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -1214,7 +1214,7 @@ fn a_v1_chunk_migrates_to_the_seven_byte_layout() {
 
     let other = oled();
     other
-        .load(&mut crate::core::state::ChunkReader::new(&up))
+        .load(&mut rsemu_core::state::ChunkReader::new(&up))
         .unwrap();
     assert_eq!(other.registers(), dev.registers());
     assert_eq!(other.contents(), dev.contents());
