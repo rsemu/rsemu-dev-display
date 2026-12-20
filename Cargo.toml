@@ -188,8 +188,9 @@ dev-ssd16xx = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 # so a firmware that dims the panel produces a dimmer picture. Needs `bus-spi`.
 dev-st7272a = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
 
-# The Sitronix ST7789/ST7789V and ST7735/ST7735S (src/dev/sitronix/st77xx.rs):
-# the 240x320 and 128x160 colour TFT controllers on every small IPS module. Like
+# The Sitronix ST7789/ST7789V, ST7735/ST7735S and ST7796S (src/sitronix/st77xx.rs).
+# The ST7796S variant adds 320x480 frame memory on four-wire SPI, with
+# RGB565/RGB666 writes, EM.EPF and module and IC ID reads (V1.0 §§8.4.2, 9). Like
 # `dev-ssd1306` and **unlike `dev-st7272a`**, this part holds the picture: frame
 # memory lives in the controller and a guest fills it over the same SPI it
 # configures the part with, so it presents the device-owned framebuffer seam of

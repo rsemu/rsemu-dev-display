@@ -3,7 +3,7 @@
 //! | Module | Feature | Covers |
 //! | --- | --- | --- |
 //! | [`st7272a`] | `dev-st7272a` | the ST7272A: a 320RGB×240 dual-gate TFT driver configured over 3-wire SPI |
-//! | [`st77xx`] | `dev-st77xx` | the ST7789/ST7789V and ST7735/ST7735S: a TFT controller with its own frame memory |
+//! | [`st77xx`] | `dev-st77xx` | ST7789/ST7789V, ST7735/ST7735S and ST7796S TFT controllers with their own frame memory |
 //!
 //! **The two are not the same kind of part**, and the difference is the whole
 //! reason they are two files. The ST7272A holds no picture: its SPI carries

@@ -942,7 +942,14 @@ fn a_description_that_cannot_be_a_module_is_refused() {
             .expect_err("this description is not a part")
             .to_string()
     };
-    assert!(bad(&[("variant", Value::from("st7796"))]).contains("variant"));
+    assert!(bad(&[("variant", Value::from("st7797"))]).contains("variant"));
+    assert!(
+        bad(&[
+            ("variant", Value::from("st7796s")),
+            ("interface", Value::from("spi3"))
+        ])
+        .contains("spi4")
+    );
     assert!(bad(&[("interface", Value::from("i2c"))]).contains("interface"));
     // 240×320 of frame memory, so a 240×240 glass 100 rows down does not fit.
     assert!(
@@ -2259,4 +2266,124 @@ fn a_v4_snapshot_loads_with_ramctrl_at_its_reset_value() {
     assert_eq!(other.registers(), dev.registers());
     assert_eq!(other.registers().ram_control, RAMCTRL_RESET);
     assert_eq!(body(&other), body(&dev), "and it saves as v5");
+}
+
+// ST7796S V1.0 §§8.4.2, 9.2.28, 9.2.32. The ESP32-3248S035C's controller
+// has more than 256 addresses on *both* axes, even in landscape.
+#[test]
+fn st7796s_four_wire_landscape_reaches_the_last_pixel_and_wraps() {
+    let build_panel = || {
+        build(&[
+            ("variant", Value::from("st7796s")),
+            ("filter", Value::from("bgr")),
+        ])
+    };
+    let dev = build_panel();
+    assert_eq!(dev.size(), (320, 480));
+    assert_eq!(dev.memory_size(), (320, 480));
+    assert_eq!(dev.registers().column, (0, 319));
+    assert_eq!(dev.registers().row, (0, 479));
+    let spi = dev.spi_slave();
+    assert_eq!(spi.format().bits, 8);
+    let write = |command: u8, args: &[u8]| {
+        dev.set_dc(Level::Low);
+        exchange(&*spi, u32::from(command));
+        dev.set_dc(Level::High);
+        for &byte in args {
+            exchange(&*spi, u32::from(byte));
+        }
+    };
+    write(SLPOUT, &[]);
+    write(0xf0, &[0xc3]);
+    write(0xf0, &[0x96]);
+    write(0xb0, &[0x80, 0xff]); // IFMODE, not the ST7789's RAMCTRL
+    write(0xb2, &[1, 2]);
+    write(0xc6, &[0x3f]);
+    write(0xe0, &[0x11; 14]);
+    write(0xf0, &[0x3c]);
+    write(0xf0, &[0x69]);
+    write(MADCTL, &[MADCTL_MV | MADCTL_RGB]);
+    write(COLMOD, &[0x55]);
+    write(DISPON, &[]);
+    write(CASET, &[1, 0xde, 1, 0xdf]); // 478..479
+    write(RASET, &[1, 0x3f, 1, 0x3f]); // 319
+    write(RAMWR, &[0xf8, 0x00, 0x07]);
+    assert_eq!(pixel(&dev, 319, 478), seen(62, 0, 0));
+    assert_eq!(dev.registers().porch, Registers::new().porch);
+    assert_eq!(dev.registers().frame_rate, Registers::new().frame_rate);
+
+    let restored = build_panel();
+    restore(&restored, &saved(&dev));
+    restored.set_dc(Level::High); // The host drives this wire again on restore.
+    let spi = restored.spi_slave();
+    for byte in [0xe0, 0x00, 0x1f] {
+        exchange(&*spi, byte);
+    }
+    assert_eq!(pixel(&restored, 319, 479), seen(0, 63, 0));
+    assert_eq!(pixel(&restored, 319, 478), seen(0, 0, 62));
+    cmd(&restored, RAMRD);
+    assert_eq!(
+        core::array::from_fn(|_| restored.read_byte()),
+        [0, 0, 0, 0xf8]
+    );
+}
+
+#[test]
+fn st7796s_module_id_and_controller_code_are_independent() {
+    let dev = build(&[
+        ("variant", Value::from("st7796")),
+        ("id", Value::from(0x123456u64)),
+    ]);
+    let spi = dev.spi_slave();
+    let check = |command: u8, bytes: &[u8]| {
+        dev.set_dc(Level::Low);
+        exchange(&*spi, u32::from(command));
+        dev.set_dc(Level::High);
+        for &byte in bytes {
+            assert_eq!(exchange(&*spi, 0xff), u32::from(byte), "{command:#x}");
+        }
+        assert_eq!(exchange(&*spi, 0xff), 0xff);
+    };
+    check(RDDID, &[0, 0x12, 0x34, 0x56]);
+    check(0xda, &[0x12]);
+    check(0xdb, &[0x34]);
+    check(0xdc, &[0x56]);
+    check(0xd3, &[0, 0, 0x77, 0x96]);
+    check(RDDST, &[0, 0, 0x61, 0, 0]);
+    check(RDDCOLMOD, &[6]);
+    check(0x0a, &[8]);
+    wake(&dev);
+    send(&dev, MADCTL, &[0x28]);
+    send(&dev, COLMOD, &[0x55]);
+    cmd(&dev, INVON);
+    check(RDDST, &[0, 0x94, 0x53, 0x24, 0]);
+    check(0x0a, &[0x9c]);
+    check(0x0b, &[0x28]);
+    check(RDDIM, &[0x20]);
+    cmd(&dev, SWRESET);
+    check(RDDCOLMOD, &[0x55]);
+    check(0x0a, &[8]);
+}
+
+#[test]
+fn st7796s_entry_mode_controls_the_two_extra_gram_bits_only_when_unlocked() {
+    let dev = build(&[("variant", Value::from("st7796s"))]);
+    cmd(&dev, RDDID);
+    assert_eq!(core::array::from_fn(|_| dev.read_byte()), [0; 4]);
+    send(&dev, RAMWR, &[0x84, 0x23, 0xff]);
+    assert_eq!(dev.memory_pixel(0, 0), Some([33, 8, 63]));
+    let write = |em, expected| {
+        send(&dev, 0xb7, &[em]);
+        send(&dev, COLMOD, &[5]);
+        send(&dev, RAMWR, &[0xf8, 0x20]);
+        assert_eq!(dev.memory_pixel(0, 0), Some(expected));
+    };
+    write(0xc6, [62, 1, 0]);
+    send(&dev, 0xf0, &[0xc3]);
+    send(&dev, 0xf0, &[0x96]);
+    write(0x86, [63, 1, 0]);
+    write(0xc6, [63, 1, 1]);
+    send(&dev, 0xf0, &[0x3c]);
+    send(&dev, 0xf0, &[0x69]);
+    write(0x06, [63, 1, 1]);
 }

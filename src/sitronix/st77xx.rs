@@ -1,8 +1,8 @@
-//! The Sitronix ST7789 / ST7789V and ST7735 / ST7735S: a TFT controller with
+//! The Sitronix ST7789 / ST7789V, ST7735 / ST7735S and ST7796S: TFT controllers with
 //! its **own frame memory**, driven over SPI or the 8080-series parallel bus.
 //!
-//! 240×320 (ST7789) or 132×162 (ST7735) of 18-bit colour, on every 1.3″ to
-//! 2.8″ IPS module worth buying. Like [`crate::solomon::ssd1306`] and
+//! 240×320 (ST7789), 132×162 (ST7735) or 320×480 (ST7796S) of 18-bit colour.
+//! Like [`crate::solomon::ssd1306`] and
 //! unlike [`st7272a`](super::st7272a), **the picture is in the controller**:
 //! `CASET` and `RASET` set a window, `RAMWR` streams pixels into it, and
 //! nothing in guest memory is the screen. [`crate::lcd::panel`] is the
@@ -21,6 +21,23 @@
 //! which is what issue #25 asks for and what a driver assumes anyway.
 //!
 //! No emulator was consulted (`ROADMAP.md` §1).
+//!
+//! # ST7796S (`variant = "st7796s"`)
+//!
+//! Sitronix **ST7796S** V1.0 (2014/11) §8.4.2 specifies four-wire SPI,
+//! the `dc` pin and RGB565 / RGB666 writes. §9.2's page address (`PASET`)
+//! is the family's [`RASET`]. Single-byte reads need no dummy. For the
+//! longer `RDDID` and `RDDST` replies the bus models the turnaround clock as
+//! one dummy byte, like the other variants. The three module IDs default to
+//! zero (§§9.2.47–49) and can be set with `id`. The IC code in `RDID4`
+//! (§9.3.17) is fixed and readable independently of panel configuration.
+//!
+//! `B0h`, `B2h` and `C6h` here are IFMODE, FRMCTR2 and VCM offset
+//! (§§9.3.1, 9.3.3, 9.3.13). They have no effect on SPI pixel writes.
+//! `EM.EPF` (§9.3.8) selects the extra red and blue bits for RGB565 after
+//! the `CSCON` enable sequence (§9.3.23). The reset value follows the
+//! parameter table's `06h`. Gate voltages, deep standby, panel tuning and
+//! a timed TE output are outside the model.
 //!
 //! # Commands are not counted, they are *addressed*
 //!
@@ -164,7 +181,7 @@
 //!
 //! On a K210 the eight parallel lines come from SPI0 in octal mode (#296).
 //! An `i8080-8` part may name that `bus` and its `cs`. Each byte strobes
-//! D[7:0] with D/CX from `dc`, including the 8080 byte order from RAMCTRL.
+//! `D[7:0]` with D/CX from `dc`, including the 8080 byte order from RAMCTRL.
 //!
 //! **Only the transport differs**; the command interpreter is the one the SPI
 //! faces feed. `D/CX` low is a command, high a parameter, exactly as on the
@@ -382,6 +399,10 @@ pub const SWRESET: u8 = 0x01;
 pub const RDDID: u8 = 0x04;
 /// Read display status (§8.2.4).
 pub const RDDST: u8 = 0x09;
+/// Read display power mode (ST7796S §9.2.6).
+pub const RDDPM: u8 = 0x0a;
+/// Read display memory access control (ST7796S §9.2.7).
+pub const RDDMADCTL: u8 = 0x0b;
 /// Read display image mode (ST7789VW §9.1.8).
 pub const RDDIM: u8 = 0x0d;
 /// Sleep in (§8.2.12).
@@ -455,6 +476,18 @@ pub const PORCTRL: u8 = 0xb2;
 /// Frame rate control in normal mode, ST7789 (ST7789VW §9.2.18): `NLA[2:0]`
 /// and `RTNA[4:0]`.
 pub const FRCTRL2: u8 = 0xc6;
+/// Entry mode set (ST7796S §9.3.8).
+pub const EM: u8 = 0xb7;
+/// Read IC device code (ST7796S §9.3.17).
+pub const RDID4: u8 = 0xd3;
+/// Read the module manufacturer ID (ST7796S §9.2.47).
+pub const RDID1: u8 = 0xda;
+/// Read the module version ID (ST7796S §9.2.48).
+pub const RDID2: u8 = 0xdb;
+/// Read the module ID (ST7796S §9.2.49).
+pub const RDID3: u8 = 0xdc;
+/// Command set control (ST7796S §9.3.23).
+pub const CSCON: u8 = 0xf0;
 
 /// How many lines an ST7789 scans besides its porches: the `320` of
 /// ST7789VW §9.2.18 note 1's frame-rate formula.
@@ -531,6 +564,8 @@ pub enum Variant {
     /// ST7735 / ST7735S: 132 × 162 × 18 bits, of which a module shows
     /// 128 × 160 or 80 × 160 through an offset.
     St7735,
+    /// ST7796S with 320 × 480 × 18 bits of memory on four-wire SPI.
+    St7796s,
 }
 
 impl Variant {
@@ -540,6 +575,7 @@ impl Variant {
         match name {
             "st7789" | "st7789v" => Some(Variant::St7789),
             "st7735" | "st7735s" => Some(Variant::St7735),
+            "st7796s" | "st7796" => Some(Variant::St7796s),
             _ => None,
         }
     }
@@ -550,11 +586,14 @@ impl Variant {
         match self {
             Variant::St7789 => "st7789",
             Variant::St7735 => "st7735",
+            Variant::St7796s => "st7796s",
         }
     }
 
     /// Every spelling, for the validator.
-    pub const NAMES: &'static [&'static str] = &["st7789", "st7789v", "st7735", "st7735s"];
+    pub const NAMES: &'static [&'static str] = &[
+        "st7789", "st7789v", "st7735", "st7735s", "st7796s", "st7796",
+    ];
 
     /// Frame memory, in pixels: `(columns, rows)`.
     #[must_use]
@@ -562,6 +601,7 @@ impl Variant {
         match self {
             Variant::St7789 => (240, 320),
             Variant::St7735 => (132, 162),
+            Variant::St7796s => (320, 480),
         }
     }
 
@@ -569,8 +609,8 @@ impl Variant {
     #[must_use]
     pub const fn glass(self) -> (u32, u32) {
         match self {
-            Variant::St7789 => (240, 320),
             Variant::St7735 => (128, 160),
+            _ => self.memory(),
         }
     }
 
@@ -584,6 +624,7 @@ impl Variant {
         match self {
             Variant::St7789 => [0x85, 0x85, 0x52],
             Variant::St7735 => [0x7c, 0x89, 0xf0],
+            Variant::St7796s => [0; 3],
         }
     }
 }
@@ -808,6 +849,8 @@ pub struct Registers {
     /// `C6h` on an ST7789, whole: `NLA[2:0]` and `RTNA[4:0]`.
     pub frame_rate: u8,
     /// `B0h` on an ST7789, both bytes as written (§9.2.1).
+    /// On an ST7796S this pair holds the `EM` byte and the `CSCON` sequence
+    /// state instead. Both are saved in the same two bytes of the snapshot.
     pub ram_control: (u8, u8),
     /// `26h`. Recorded; inert.
     pub gamma_curve: u8,
@@ -824,6 +867,25 @@ impl Default for Registers {
 }
 
 impl Registers {
+    /// Gamma curve index returned by the status and image-mode reads.
+    fn gamma_index(&self) -> u8 {
+        match self.gamma_curve {
+            0x02 => 1,
+            0x04 => 2,
+            0x08 => 3,
+            _ => 0,
+        }
+    }
+
+    /// ST7796S §9.2.6. With no analogue power ramp the booster follows sleep.
+    fn power_mode(&self) -> u8 {
+        (u8::from(!self.sleeping) * 0x90)
+            | u8::from(self.idle) << 6
+            | u8::from(self.partial) << 5
+            | u8::from(!self.partial) << 3
+            | u8::from(self.display_on) << 2
+    }
+
     /// Every register at the value §8.1's power-on sequence leaves it at.
     #[must_use]
     pub const fn new() -> Registers {
@@ -1028,7 +1090,8 @@ impl St77xx {
     ///
     /// Properties:
     ///
-    /// * `variant` — `st7789`/`st7789v` (the default) or `st7735`/`st7735s`.
+    /// * `variant` — `st7789`/`st7789v` (the default), `st7735`/`st7735s`
+    ///   or `st7796s`/`st7796` (four-wire SPI only).
     /// * `interface` — `spi4` (the default, a `D/CX` pin) or `spi3`.
     /// * `width`, `height` — the visible glass. The variant's own by default.
     /// * `col-offset`, `row-offset` — where the glass sits in frame memory. A
@@ -1057,7 +1120,7 @@ impl St77xx {
     /// unknown variant, interface or glass, a zero dimension, glass that does not fit
     /// in frame memory at the given offset, an `id` above 24 bits, a chip
     /// select out of range, a `dcx-bit` above [`MAX_DCX_BIT`] or given to an
-    /// SPI interface, `te = true` on an ST7735, or a `clock-hz` of zero
+    /// SPI interface, `te = true` on an ST7735 or ST7796S, or a `clock-hz` of zero
     /// or above `u32::MAX`.
     pub fn new(props: &Props) -> Result<St77xx> {
         let mut r = props.reader();
@@ -1081,6 +1144,11 @@ impl St77xx {
                 Interface::NAMES
             ))
         })?;
+        if variant == Variant::St7796s && interface != Interface::Spi4 {
+            return Err(bad(String::from(
+                "the ST7796S model requires interface = `spi4`",
+            )));
+        }
         let glass = Glass::from_name(&glass_name).ok_or_else(|| {
             bad(alloc::format!(
                 "`glass` is `{glass_name}`; a panel is one of {:?}",
@@ -1184,7 +1252,7 @@ impl St77xx {
                 State {
                     ram: alloc::vec![0u8; pixels],
                     generation: 0,
-                    regs: reset_registers(mem_width, mem_height),
+                    regs: reset_registers(variant),
                     cmd: NOP,
                     param: 0,
                     write: (0, 0),
@@ -1387,8 +1455,12 @@ const fn id_word(variant: Variant) -> u64 {
 
 /// The register file §8.1's power-on sequence leaves behind, with the windows
 /// covering the whole of frame memory (§8.2.21: `XE` resets to the last column).
-fn reset_registers(mem_width: u32, mem_height: u32) -> Registers {
+fn reset_registers(variant: Variant) -> Registers {
+    let (mem_width, mem_height) = variant.memory();
     let mut regs = Registers::new();
+    if variant == Variant::St7796s {
+        regs.ram_control = (0x06, 0); // EM and CSCON, ST7796S §§9.3.8, 9.3.23
+    }
     regs.column = (0, (mem_width - 1) as u16);
     regs.row = (0, (mem_height - 1) as u16);
     regs.partial_area = (0, (mem_height - 1) as u16);
@@ -1461,11 +1533,30 @@ impl Shared {
                 state.out.extend_from_slice(&self.id);
                 visible = false;
             }
+            RDID1..=RDID3 if self.variant == Variant::St7796s => {
+                state.out.push(self.id[usize::from(cmd - RDID1)]);
+                visible = false;
+            }
+            RDID4 if self.variant == Variant::St7796s => {
+                // ST7796S §9.3.17: dummy, zero, then the IC code.
+                state.out.extend_from_slice(&[0, 0, 0x77, 0x96]);
+                visible = false;
+            }
+            RDDPM if self.variant == Variant::St7796s => {
+                state.out.push(state.regs.power_mode());
+                visible = false;
+            }
+            RDDMADCTL if self.variant == Variant::St7796s => {
+                state.out.push(state.regs.madctl & 0xfc);
+                visible = false;
+            }
             RDDCOLMOD => {
                 // ST7789VW §9.1.7: a dummy, then `0 D6 D5 D4 0 D2 D1 D0` — both
                 // fields, `D7` and `D3` as zero. The ST7735 keeps only `D2`–`D0`
                 // ([`Shared::parameter`]), so the same mask serves it.
-                state.out.push(0x00);
+                if self.variant != Variant::St7796s {
+                    state.out.push(0x00);
+                }
                 state.out.push(state.regs.colmod & 0x77);
                 visible = false;
             }
@@ -1476,13 +1567,10 @@ impl Shared {
                 // whatever the glass does with it. The scrolling and
                 // all-pixels bits name modes this model does not have, and
                 // read as zero.
-                state.out.push(0x00);
-                let mut mode = match state.regs.gamma_curve {
-                    0x02 => 1,
-                    0x04 => 2,
-                    0x08 => 3,
-                    _ => 0,
-                };
+                if self.variant != Variant::St7796s {
+                    state.out.push(0x00);
+                }
+                let mut mode = state.regs.gamma_index();
                 if state.regs.inverted {
                     mode |= 1 << 5;
                 }
@@ -1598,6 +1686,12 @@ impl Shared {
             COLMOD if index == 0 => {
                 state.regs.colmod = match self.variant {
                     Variant::St7735 => byte & COLMOD_MCU,
+                    // ST7796S §8.4.2.3 defines only RGB565 and RGB666
+                    // on SPI. A reserved value leaves the format alone.
+                    Variant::St7796s => match byte & COLMOD_MCU {
+                        MCU_16BIT | 6 => byte & 0x77,
+                        _ => state.regs.colmod,
+                    },
                     _ => byte,
                 };
             }
@@ -1669,6 +1763,25 @@ impl Shared {
             FRCTRL2 if self.variant == Variant::St7789 && index == 0 => {
                 state.regs.frame_rate = byte;
             }
+            // ST7796S §9.3.23: the two parts of each sequence are
+            // successive writes of CSCON. Only a complete pair changes
+            // access to command table 2.
+            CSCON if self.variant == Variant::St7796s && index == 0 => {
+                let lock = &mut state.regs.ram_control.1;
+                *lock = match (*lock, byte) {
+                    (0xc3, 0x96) => 0x96,
+                    (0x3c, 0x69) => 0,
+                    (0x96 | 0x3c, 0x3c) => 0x3c,
+                    (0x96 | 0x3c, _) => 0x96,
+                    (_, 0xc3) => 0xc3,
+                    _ => 0,
+                };
+            }
+            EM if self.variant == Variant::St7796s && index == 0 => {
+                if matches!(state.regs.ram_control.1, 0x96 | 0x3c) {
+                    state.regs.ram_control.0 = byte;
+                }
+            }
             // §9.2.1: two bytes, both kept whole; the module docs say which
             // fields act.
             RAMCTRL if self.variant == Variant::St7789 && index < 2 => {
@@ -1700,7 +1813,7 @@ impl Shared {
     /// after a hardware one.
     fn software_reset(&self, state: &mut State, hardware: bool) {
         let colmod = state.regs.colmod;
-        state.regs = reset_registers(self.mem_width, self.mem_height);
+        state.regs = reset_registers(self.variant);
         if !hardware {
             state.regs.colmod = colmod;
         }
@@ -1747,6 +1860,14 @@ impl Shared {
             if mode & 1 != 0 {
                 b4 |= 1 << 5;
             }
+        }
+        if self.variant == Variant::St7796s {
+            // ST7796S §9.2.5 packs MY..RGB one bit lower, and IFPF
+            // above IDMON, PTLON, SLPOUT and NORON.
+            let power = regs.power_mode();
+            b1 = (power & 0x80) | (b1 >> 1);
+            b2 = ((regs.colmod & COLMOD_MCU) << 4) | ((power >> 3) & 0x0f);
+            b4 |= regs.gamma_index() << 6;
         }
         [b1, b2, b3, b4]
     }
@@ -1825,7 +1946,7 @@ impl Shared {
                     (first, second)
                 };
                 let v = (u16::from(hi) << 8) | u16::from(lo);
-                let pixel = expand565(&state.regs, v);
+                let pixel = expand565(self.variant, &state.regs, v);
                 self.store(state, pixel);
             }
             MCU_12BIT => {
@@ -1861,7 +1982,7 @@ impl Shared {
                 // byte strobe is abandoned, as the next pixel boundary would.
                 // `ENDIAN` does not reach this bus (§9.2.1's note).
                 state.pixel_len = 0;
-                let pixel = expand565(&state.regs, data);
+                let pixel = expand565(self.variant, &state.regs, data);
                 self.store(state, pixel);
             }
             MCU_12BIT => {
@@ -1989,11 +2110,16 @@ impl Shared {
 /// their sixth bit as `RAMCTRL.EPF` says (ST7789VW §9.2.1's 65K figure): `00`
 /// a zero, `01` a one, `10` the channel's own top bit, `11` green's low bit.
 /// On an ST7735, which has no `RAMCTRL`, the register stays at its reset `11`.
-const fn expand565(regs: &Registers, v: u16) -> [u8; 3] {
+/// The ST7796S defines the same EPF codes in EM[7:6] (§9.3.8).
+const fn expand565(variant: Variant, regs: &Registers, v: u16) -> [u8; 3] {
     let r = ((v >> 11) & 0x1f) as u8;
     let g = ((v >> 5) & 0x3f) as u8;
     let b = (v & 0x1f) as u8;
-    let (lr, lb) = match (regs.ram_control.1 >> RAMCTRL_EPF_SHIFT) & 0x3 {
+    let epf = match variant {
+        Variant::St7796s => regs.ram_control.0 >> 6,
+        _ => (regs.ram_control.1 >> RAMCTRL_EPF_SHIFT) & 0x3,
+    };
+    let (lr, lb) = match epf {
         0 => (0, 0),
         1 => (1, 1),
         2 => (r >> 4, b >> 4),
@@ -2848,7 +2974,7 @@ impl Instance for St77xx {
         if te && shared.variant != Variant::St7789 {
             return Err(refuse(
                 "this model times the tearing-effect pin from an ST7789's FRCTRL2 and PORCTRL; an \
-                 ST7735 sets its frame rate through other registers, so it takes no clock (or \
+                 ST7735 or ST7796S sets its frame rate through other registers, so it takes no clock (or \
                  says `te = false`)",
             ));
         }
@@ -2899,7 +3025,7 @@ fn write_scan_tail(
 pub static ST77XX_CLASS: DeviceClass = DeviceClass {
     name: CLASS_NAME,
     version: STATE_VERSION,
-    summary: "Sitronix ST7789/ST7735 TFT controller: its own frame memory, CASET/RASET windowed \
+    summary: "Sitronix ST7789/ST7735/ST7796S TFT controller: its own frame memory, CASET/RASET windowed \
               writes, MADCTL, COLMOD, and on the ST7789 an opt-in TE output timed by \
               PORCTRL/FRCTRL2",
     properties: &[
@@ -2907,7 +3033,7 @@ pub static ST77XX_CLASS: DeviceClass = DeviceClass {
             name: "variant",
             kind: ValueKind::Str,
             required: false,
-            summary: "st7789 (default, 240x320 of frame memory) or st7735 (132x162)",
+            summary: "st7789 (default, 240x320), st7735 (132x162) or st7796s (320x480, spi4)",
         },
         PropertySpec {
             name: "interface",
