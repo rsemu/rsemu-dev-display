@@ -728,13 +728,8 @@ impl Registers {
 // ---------------------------------------------------------------------------
 
 /// The ILI9488 or ILI9486 as a device.
-#[cfg(feature = "dev-ili9488")]
-pub type Ili9488 = Controller<false>;
-
-/// Shared controller implementation. The public aliases select the
-/// appropriate device class and constructor for each model.
 #[derive(Debug)]
-pub struct Controller<const ILI9341: bool> {
+pub struct Ili9488 {
     class: &'static DeviceClass,
     shared: Arc<Shared>,
     /// The input pins handed out by [`Device::sink`], kept alive because a net
@@ -915,7 +910,6 @@ impl fmt::Debug for Shared {
     }
 }
 
-#[cfg(feature = "dev-ili9488")]
 impl Ili9488 {
     /// Validate `props` and build the controller.
     ///
@@ -939,13 +933,17 @@ impl Ili9488 {
     /// [`Error::Property`] for an unknown property; [`Error::Config`] for an
     /// unknown variant, interface, filter order, glass or address order, a normally-black
     /// ILI9488, or a chip select out of range.
+    #[cfg(feature = "dev-ili9488")]
     pub fn new(props: &Props) -> Result<Ili9488> {
-        Self::build(props, &ILI9488_CLASS)
+        Self::build::<false>(props, &ILI9488_CLASS)
     }
-}
 
-impl<const ILI9341: bool> Controller<ILI9341> {
-    pub(super) fn build(props: &Props, class: &'static DeviceClass) -> Result<Self> {
+    // The class selects its own constructor. Only the private build path
+    // and the GRAM, wire and snapshot engines are shared with the ILI9341.
+    pub(super) fn build<const ILI9341: bool>(
+        props: &Props,
+        class: &'static DeviceClass,
+    ) -> Result<Self> {
         let bad = |message: String| Error::Config {
             at: String::from(class.name),
             message,
@@ -1817,7 +1815,7 @@ impl WireSink for PinSink {
 // Device
 // ---------------------------------------------------------------------------
 
-impl<const ILI9341: bool> Device for Controller<ILI9341> {
+impl Device for Ili9488 {
     fn class(&self) -> &'static DeviceClass {
         self.class
     }
@@ -2030,7 +2028,7 @@ impl<const ILI9341: bool> Device for Controller<ILI9341> {
     }
 }
 
-impl<const ILI9341: bool> Instance for Controller<ILI9341> {}
+impl Instance for Ili9488 {}
 
 /// The `ilitek.ili9488` device class.
 #[cfg(feature = "dev-ili9488")]

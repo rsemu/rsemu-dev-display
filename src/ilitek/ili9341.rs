@@ -29,11 +29,14 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 
+use super::ili9488::Ili9488;
 use crate::lcd::panel::{Built, PanelClass};
-use rsemu_core::device::{DeviceClass, PropertySpec};
+use rsemu_core::device::{Device, DeviceClass, PropertySpec, RealizeCtx, ResetKind, SinkPin};
 use rsemu_core::error::Result;
 use rsemu_core::machine::realize::Instance;
 use rsemu_core::props::{Props, ValueKind};
+use rsemu_core::state::{ChunkReader, ChunkWriter};
+use rsemu_core::wire::{WireId, WireSource};
 
 pub use super::ili9488::{
     AddressOrder, CASET, COLMOD, COLMOD_16BIT, COLMOD_18BIT, DISPOFF, DISPON, Filter, Glass,
@@ -55,7 +58,8 @@ pub const IFCTL: u8 = super::ili9488::IFCTL_9341;
 const CLASS_NAME: &str = "ilitek.ili9341";
 
 /// The four-wire ILI9341 as a device.
-pub type Ili9341 = super::ili9488::Controller<true>;
+#[derive(Debug)]
+pub struct Ili9341(Ili9488);
 
 impl Ili9341 {
     /// Build a panel from the properties of [`ILI9341_CLASS`].
@@ -65,9 +69,55 @@ impl Ili9341 {
     /// Returns a configuration or property error for an unknown setting,
     /// invalid chip select or ID, or an interface other than `spi4`.
     pub fn new(props: &Props) -> Result<Self> {
-        Self::build(props, &ILI9341_CLASS)
+        Ili9488::build::<true>(props, &ILI9341_CLASS).map(Self)
     }
 }
+
+// Keep the module, register, pin and GRAM accessors common to both parts.
+// Each class still constructs its own concrete device for the machine.
+impl core::ops::Deref for Ili9341 {
+    type Target = Ili9488;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Device for Ili9341 {
+    fn class(&self) -> &'static DeviceClass {
+        &ILI9341_CLASS
+    }
+
+    fn realize(&self, ctx: &mut RealizeCtx<'_>) -> Result<()> {
+        self.0.realize(ctx)
+    }
+
+    fn reset(&self, kind: ResetKind) {
+        self.0.reset(kind);
+    }
+
+    fn save(&self, w: &mut ChunkWriter<'_>) -> Result<()> {
+        self.0.save(w)
+    }
+
+    fn load(&self, r: &mut ChunkReader<'_>) -> Result<()> {
+        self.0.load(r)
+    }
+
+    fn sink(&self, port: &str, sources: &[WireId]) -> Option<SinkPin> {
+        self.0.sink(port, sources)
+    }
+
+    fn connect(&self, port: &str, source: WireSource) -> Result<()> {
+        self.0.connect(port, source)
+    }
+
+    fn announce(&self, port: &str) {
+        self.0.announce(port);
+    }
+}
+
+impl Instance for Ili9341 {}
 
 /// The `ilitek.ili9341` device class.
 pub static ILI9341_CLASS: DeviceClass = DeviceClass {
