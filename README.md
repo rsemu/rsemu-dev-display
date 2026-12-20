@@ -37,7 +37,8 @@ fn main() -> rsemu_core::Result<()> {
 }
 ```
 
-Component features include `dev-dsi-panel`, `dev-ili9488`, `dev-lcdc`,
+Component features include `dev-dsi-panel`, `dev-ili9341`, `dev-ili9488`,
+`dev-lcdc`,
 `dev-sharp-memlcd`, `dev-ssd1306`, `dev-ssd1322`, `dev-ssd16xx`, `dev-st7272a`,
 `dev-st77xx`, `dev-uc81xx`, `machine-oled-spi`, `machine-spi-panel`.
 The only default feature is `std`. See [Cargo.toml](Cargo.toml) for the full

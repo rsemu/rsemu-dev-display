@@ -21,6 +21,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
     feature = "dev-ssd1322",
     feature = "dev-st77xx",
     feature = "dev-uc81xx",
+    feature = "dev-ili9341",
     feature = "dev-ili9488",
     feature = "dev-sharp-memlcd",
     feature = "dev-stm32-ltdc",
@@ -35,6 +36,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
         feature = "dev-ssd1322",
         feature = "dev-st77xx",
         feature = "dev-uc81xx",
+        feature = "dev-ili9341",
         feature = "dev-ili9488",
         feature = "dev-sharp-memlcd",
         feature = "dev-stm32-ltdc",
@@ -62,8 +64,11 @@ pub mod sitronix;
 )]
 pub mod solomon;
 
-#[cfg(feature = "dev-ili9488")]
-#[cfg_attr(docsrs, doc(cfg(feature = "dev-ili9488")))]
+#[cfg(any(feature = "dev-ili9488", feature = "dev-ili9341"))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "dev-ili9488", feature = "dev-ili9341")))
+)]
 pub mod ilitek;
 
 #[cfg(feature = "dev-uc81xx")]
@@ -111,7 +116,7 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
             crate::sitronix::bind,
             crate::sitronix::schemas(),
         )?;
-        #[cfg(feature = "dev-ili9488")]
+        #[cfg(any(feature = "dev-ili9488", feature = "dev-ili9341"))]
         c.add_classes(
             crate::ilitek::register,
             crate::ilitek::bind,
@@ -153,6 +158,7 @@ pub fn register(c: &mut rsemu_core::machine::Catalog) -> rsemu_core::Result<()> 
             feature = "dev-ssd1322",
             feature = "dev-st77xx",
             feature = "dev-uc81xx",
+            feature = "dev-ili9341",
             feature = "dev-ili9488",
             feature = "dev-sharp-memlcd",
             feature = "dev-stm32-ltdc",

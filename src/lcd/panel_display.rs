@@ -3,7 +3,7 @@
 //! [`PanelScanout`] holds an `Arc<dyn Panel>` — a smart panel that keeps its own
 //! display RAM, an SSD1306 or an ST7789 — and presents it as a [`Scanout`] a
 //! host can capture. [`crate::lcd::panel`] argues why that is a different
-//! kind of device from [`lcd`](crate::lcd::display)'s RGB engine; this module is the
+//! kind of device from [`lcd`](https://docs.rs/rsemu-dev-display/latest/rsemu_dev_display/lcd/display/)'s RGB engine; this module is the
 //! consequence.
 //!
 //! # One adapter for the whole family
@@ -30,7 +30,7 @@
 //!
 //! # Getting hold of the panel
 //!
-//! Exactly as for [`lcd::capture`](crate::lcd::display::capture), and for the same
+//! Exactly as for [`lcd::capture`](https://docs.rs/rsemu-dev-display/latest/rsemu_dev_display/lcd/display/capture/), and for the same
 //! reason: a machine built from a description hands back `Arc<dyn Device>` and
 //! there is no route from that to a concrete type, because `Device` has no
 //! `Any` in its supertrait chain on purpose. So the host takes its handle at
@@ -212,6 +212,8 @@ pub mod capture {
             crate::sitronix::st77xx::ST77XX_PANEL,
             #[cfg(feature = "dev-uc81xx")]
             crate::ultrachip::uc81xx::UC81XX_PANEL,
+            #[cfg(feature = "dev-ili9341")]
+            crate::ilitek::ili9341::ILI9341_PANEL,
             #[cfg(feature = "dev-ili9488")]
             crate::ilitek::ili9488::ILI9488_PANEL,
             #[cfg(feature = "dev-sharp-memlcd")]

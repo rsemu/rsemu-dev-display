@@ -68,6 +68,12 @@ cpu-riscv = ["rsemu-cpu-riscv", "rsemu-cpu-riscv/cpu-riscv"]
 # `no_std + alloc`, no dependencies.
 dev-dsi-panel = ["dep:rsemu-bus", "rsemu-bus/bus-dsi"]
 
+# The ILITEK ILI9341 (src/ilitek/ili9341.rs) on four-wire SPI. Models
+# the 240x320 GRAM, RGB565/RGB666 pixel streams, address order, inversion,
+# resets and readback over MISO. The ilitek.ili9341 panel is available to
+# host display capture. Needs bus-spi. no_std + alloc, no new dependencies.
+dev-ili9341 = ["dep:rsemu-bus", "rsemu-bus/bus-spi"]
+
 # The ILITEK ILI9488 (src/dev/ilitek/ili9488.rs): the 320x480 colour TFT
 # controller of the common 3.5" module, on its 3-line serial interface -- nine
 # bit words whose first bit is D/CX. Like `dev-st77xx` it holds the picture, so

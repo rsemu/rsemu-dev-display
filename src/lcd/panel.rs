@@ -2,7 +2,7 @@
 //!
 //! # Two kinds of display device, and why they need different seams
 //!
-//! [`scanout`](super::scanout) is the first kind. The pixels live in *guest
+//! [`scanout`](https://docs.rs/rsemu-dev-display/latest/rsemu_dev_display/lcd/scanout/) is the first kind. The pixels live in *guest
 //! memory*, the device knows a base address, and the picture is whatever the
 //! guest last stored there. Everything a host needs follows from that: the
 //! guest's own stores are what change the picture, the dirty-page machinery
