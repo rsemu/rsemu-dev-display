@@ -347,6 +347,66 @@ fn two_565_pixels(dev: &St77xx, colmod: u8) {
 }
 
 #[test]
+fn only_untimed_four_line_spi_accepts_frame_delivery() {
+    assert!(tft().spi_slave().frame_level());
+    for prop in [
+        ("te", Value::Bool(true)),
+        ("interface", Value::from("spi3")),
+        ("interface", Value::from("i8080-8")),
+        ("interface", Value::from("i8080-16")),
+    ] {
+        assert!(!build(&[prop]).spi_slave().frame_level());
+    }
+}
+
+#[test]
+fn gpio_controls_deliver_due_spi_edges_before_changing_the_panel() {
+    use rsemu_bus::spi::SpiUpstream;
+
+    // Each GPIO write follows one more byte already clocked by the master.
+    struct Master {
+        pins: Arc<SlavePins>,
+        bytes: Mutex<core::array::IntoIter<u8, 2>>,
+    }
+    impl SpiUpstream for Master {
+        fn catch_up(&self) {
+            let byte = self.bytes.lock().next().unwrap();
+            for bit in (0..8).rev() {
+                self.pins
+                    .drive(spi_pin::MOSI, Level::from_bool(byte & (1 << bit) != 0));
+                self.pins.drive(spi_pin::SCK, Level::High);
+                self.pins.drive(spi_pin::SCK, Level::Low);
+            }
+        }
+    }
+
+    let dev = tft();
+    dev.pins().drive(spi_pin::CS, Level::Low);
+    let master: Arc<dyn SpiUpstream> = Arc::new(Master {
+        pins: Arc::clone(dev.pins()),
+        bytes: Mutex::new([COLMOD, COLMOD_16BIT].into_iter()),
+    });
+    dev.pins().set_upstream(Some(Arc::downgrade(&master)));
+    let drive = |name, level| {
+        let pin = dev.sink(name, &[]).unwrap();
+        pin.sink.set_level(WireId::new(1), pin.line, level);
+    };
+    drive(pin::DC, Level::High);
+    assert_eq!(
+        dev.in_progress(),
+        (COLMOD, 0),
+        "command arrived under low D/CX"
+    );
+    drive(pin::RES, Level::Low);
+    assert_eq!(dev.in_progress(), (COLMOD, 1), "the parameter arrived");
+    assert_eq!(
+        rddcolmod(&dev),
+        COLMOD_RESET,
+        "reset followed the parameter"
+    );
+}
+
+#[test]
 fn colmod_05h_is_16_bit_on_both_spi_framings() {
     // ST7789VW §9.1.32: D2-D0 are the control-interface format, and SPI is a
     // control interface; §8.8's headings write it `3Ah = 05h`. The Trezor

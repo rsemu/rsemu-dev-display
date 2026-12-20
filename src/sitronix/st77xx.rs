@@ -60,6 +60,11 @@
 //! that time the tearing-effect output and `RAMCTRL`, which are recorded byte
 //! by byte the same way.
 //!
+//! On a wired four-line SPI link, an untimed panel permits frame-level
+//! delivery. The master still drives every edge in order. GPIO changes to
+//! `CSX`, `D/CX` and `RESX` first bring those edges up to the present.
+//! A panel timing its tearing-effect output keeps per-edge delivery.
+//!
 //! # Frame memory and the write window
 //!
 //! §8.2.19-§8.2.22. `CASET` and `RASET` set inclusive start and end addresses;
@@ -1419,6 +1424,7 @@ impl St77xx {
 
     /// Drive the `D/CX` pin without a wire, for a 4-line test.
     pub fn set_dc(&self, level: Level) {
+        self.pins.catch_up();
         self.shared.state.lock().dc = level;
     }
 
@@ -2278,6 +2284,10 @@ impl Shared {
 // ---------------------------------------------------------------------------
 
 impl SpiSlave for Shared {
+    fn frame_level(&self) -> bool {
+        self.interface == Interface::Spi4 && !self.te_on()
+    }
+
     fn format(&self) -> Format {
         // §9.1: MSB first, sampled on the rising edge of SCL with SCL idling
         // low — mode 0. The 3-line framing is the same with `D/CX` in front.
@@ -2577,6 +2587,7 @@ impl I8080Slave for Shared {
 /// One of the panel's two control inputs.
 struct ControlSink {
     shared: Arc<Shared>,
+    pins: Arc<SlavePins>,
     line: u32,
 }
 
@@ -2590,6 +2601,9 @@ impl fmt::Debug for ControlSink {
 
 impl WireSink for ControlSink {
     fn set_level(&self, _src: WireId, _line: u32, level: Level) {
+        // An edge already due may finish a byte under the old D/CX or
+        // before reset. Deliver it before taking the same lock it needs.
+        self.pins.catch_up();
         if self.line == pin::RES_LINE {
             self.shared.sync_scan(false);
         }
@@ -2837,6 +2851,7 @@ impl Device for St77xx {
         let control = |line: u32| -> SinkPin {
             let pin = Arc::new(ControlSink {
                 shared: Arc::clone(&self.shared),
+                pins: Arc::clone(&self.pins),
                 line,
             });
             // Kept, because a net refers to its sinks weakly.
