@@ -10,6 +10,16 @@ rsemu 0.0.29. For the history of this code before 0.1.0, see
 [rsemu's changelog](https://github.com/rsemu/rsemu/blob/master/CHANGELOG.md).
 
 ## [Unreleased]
+## [0.2.5](https://github.com/rsemu/rsemu-dev-display/compare/v0.2.4...v0.2.5) - 2026-12-20
+
+### Added
+
+- *(dev-ili9341)* add the 240x320 four-wire SPI display
+- *(dev-st77xx)* model the ST7796S on four-wire SPI
+
+### Fixed
+
+- *(dev-ili9488)* retain the original public controller struct
 ## [0.2.4](https://github.com/rsemu/rsemu-dev-display/compare/v0.2.3...v0.2.4) - 2026-12-20
 
 ### Added
