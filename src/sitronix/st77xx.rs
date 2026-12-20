@@ -162,6 +162,10 @@
 //! [`I8080Slave`] calls, so everything below holds for either; `dcx-bit` is
 //! then left out, and without it there is no `i8080` region.
 //!
+//! On a K210 the eight parallel lines come from SPI0 in octal mode (#296).
+//! An `i8080-8` part may name that `bus` and its `cs`. Each byte strobes
+//! D[7:0] with D/CX from `dc`, including the 8080 byte order from RAMCTRL.
+//!
 //! **Only the transport differs**; the command interpreter is the one the SPI
 //! faces feed. `D/CX` low is a command, high a parameter, exactly as on the
 //! serial bus. On the eight-bit bus every strobe is one byte of the same
@@ -188,6 +192,10 @@
 //! datasheet only defines reads with `D/CX` high.
 //!
 //! # The glass
+//!
+//! The module's `filter` names its subpixel order, `rgb` by default.
+//! The ST7789's MADCTL bit 3 (§8.2.29) compensates for a `bgr` filter.
+//! Neither setting changes the bytes a read from frame memory returns.
 //!
 //! ST7789VW §8.2.16/§8.2.17 make `INVOFF`/`INVON` the *controller's*
 //! complement of the value it drives. What the module shows also depends on
@@ -325,6 +333,7 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+pub use crate::lcd::panel::Filter;
 use crate::lcd::panel::{Built, Panel, PanelClass};
 use rsemu_bus::i8080::{
     BusWidth, I8080Slave, MAX_DCX_BIT, Pins as I8080Pins, Port, pin as i8080_pin,
@@ -876,6 +885,7 @@ struct Shared {
     /// The glass's polarity: whether the driven value is complemented once
     /// more on its way to the host. A construction property, so not saved.
     glass: Glass,
+    filter: Filter,
     /// How the glass is fitted. A construction property, so not saved.
     mount: Mount,
     /// The glass, read whole for a turned mount, and the generation it was
@@ -1029,7 +1039,9 @@ impl St77xx {
     /// * `glass` — `normally-white` (the default, a TN panel) or
     ///   `normally-black` (IPS): see [`Glass`]. `RDDST` and `RDDIM` report
     ///   the controller's own `INVON` either way.
-    /// * `bus`, `cs` — the named SPI bus and chip select. SPI interfaces only.
+    /// * `filter` — the module's colour order, `rgb` (default) or `bgr`.
+    /// * `bus`, `cs` — a named SPI bus and chip select for serial or octal
+    ///   (`i8080-8`) transfers.
     /// * `dcx-bit` — on the two 8080 interfaces: which bit of the byte offset
     ///   within the `i8080` region's mapping is `D/CX`. Without it there is no
     ///   region, and a board drives the part through its 8080 pins.
@@ -1073,6 +1085,12 @@ impl St77xx {
             bad(alloc::format!(
                 "`glass` is `{glass_name}`; a panel is one of {:?}",
                 Glass::NAMES
+            ))
+        })?;
+        let filter_name = r.or("filter", String::from("rgb"))?;
+        let filter = Filter::from_name(&filter_name).ok_or_else(|| {
+            bad(alloc::format!(
+                "unknown colour filter `{filter_name}`, expected rgb or bgr"
             ))
         })?;
         let mount = Mount::from_name(&mount_name).ok_or_else(|| {
@@ -1129,10 +1147,9 @@ impl St77xx {
             }
             (None, None) => None,
         };
-        if interface.parallel().is_some() && bus_name.is_some() {
+        if interface == Interface::I8080x16 && bus_name.is_some() {
             return Err(bad(String::from(
-                "`bus` names an SPI bus, and an 8080 interface is not on one: map the `i8080` \
-                 region into the address space that stands for the parallel bus instead",
+                "a named SPI bus carries at most eight parallel data lines",
             )));
         }
 
@@ -1188,6 +1205,7 @@ impl St77xx {
             variant,
             interface,
             glass,
+            filter,
             mount,
             turned: Mutex::with_rank(LockRank::LEAF, (u64::MAX, Vec::new())),
             mem_width,
@@ -2087,7 +2105,7 @@ impl Shared {
             // §8.2.29 bit 3: the panel's colour filter order. Applied here
             // rather than on the way in, so `RAMRD` returns what `RAMWR` wrote
             // — see the module docs.
-            let (r, b) = if regs.madctl & MADCTL_RGB != 0 {
+            let (r, b) = if (regs.madctl & MADCTL_RGB != 0) != (self.filter == Filter::Bgr) {
                 (pixel[2], pixel[0])
             } else {
                 (pixel[0], pixel[2])
@@ -2137,8 +2155,7 @@ impl SpiSlave for Shared {
     fn format(&self) -> Format {
         // §9.1: MSB first, sampled on the rising edge of SCL with SCL idling
         // low — mode 0. The 3-line framing is the same with `D/CX` in front.
-        // An 8080 part has no serial interface strapped; it answers as the
-        // 4-line framing would if a board attached it to SPI anyway.
+        // Octal SPI carries one eight-bit 8080 write per word.
         let bits = match self.interface {
             Interface::Spi3 => 9,
             Interface::Spi4 | Interface::I8080x8 | Interface::I8080x16 => 8,
@@ -2717,9 +2734,10 @@ impl Device for St77xx {
                 line: spi_pin::CS,
             }),
             pin::RES => Some(control(pin::RES_LINE)),
-            // `D/CX` is a pin only on the 4-line framing; on the 3-line one the
-            // bit travels in the word and the pin is tied low (§9.1).
-            pin::DC if self.shared.interface == Interface::Spi4 => Some(control(pin::DC_LINE)),
+            // Four-line SPI and octal SPI both sample a separate D/CX.
+            pin::DC if matches!(self.shared.interface, Interface::Spi4 | Interface::I8080x8) => {
+                Some(control(pin::DC_LINE))
+            }
             // The 8080 pins, for a board that drives them from GPIO.
             _ if self.shared.interface.parallel().is_some() => self.gpio.port_sink(port),
             _ => None,
@@ -2907,6 +2925,12 @@ pub static ST77XX_CLASS: DeviceClass = DeviceClass {
                       INVON either way",
         },
         PropertySpec {
+            name: "filter",
+            kind: ValueKind::Str,
+            required: false,
+            summary: "the colour filter on the glass: rgb (default) or bgr",
+        },
+        PropertySpec {
             name: "mount",
             kind: ValueKind::Str,
             required: false,
@@ -3022,6 +3046,7 @@ pub fn schema() -> rsemu_core::machine::validate::ClassSchema {
         .prop(PropSchema::new("variant", ValueKind::Str).values(Variant::NAMES))
         .prop(PropSchema::new("interface", ValueKind::Str).values(Interface::NAMES))
         .prop(PropSchema::new("glass", ValueKind::Str).values(Glass::NAMES))
+        .prop(PropSchema::new("filter", ValueKind::Str).values(Filter::NAMES))
         .prop(PropSchema::new("mount", ValueKind::Str).values(Mount::NAMES))
         .prop(PropSchema::new("width", ValueKind::Uint).range(1, 320))
         .prop(PropSchema::new("height", ValueKind::Uint).range(1, 320))

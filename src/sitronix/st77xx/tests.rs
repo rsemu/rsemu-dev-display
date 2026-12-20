@@ -279,6 +279,25 @@ fn the_rgb_bit_swaps_red_and_blue_on_output() {
     assert_eq!(dev.memory_pixel(0, 0), Some([0x3e, 0, 0]));
 }
 
+#[test]
+fn the_bgr_filter_cancels_madctl_bgr_only_on_the_glass() {
+    for (filter, reversed) in [("rgb", false), ("bgr", true)] {
+        let dev = build(&[("filter", Value::from(filter))]);
+        wake(&dev);
+        send(&dev, COLMOD, &[COLMOD_16BIT]);
+        window(&dev, (0, 0), (0, 0));
+        send(&dev, RAMWR, &rgb565(31, 0, 0));
+        for madctl in [0, MADCTL_RGB] {
+            send(&dev, MADCTL, &[madctl]);
+            let blue = (madctl != 0) != reversed;
+            let expected = if blue { seen(0, 0, 62) } else { seen(62, 0, 0) };
+            assert_eq!(pixel(&dev, 0, 0), expected);
+            assert_eq!(dev.memory_pixel(0, 0), Some([62, 0, 0]));
+        }
+    }
+    assert!(St77xx::new(&Props::new().with("filter", Value::from("grb"))).is_err());
+}
+
 // ---------------------------------------------------------------------------
 // COLMOD
 // ---------------------------------------------------------------------------
@@ -1379,7 +1398,10 @@ fn a_dcx_bit_is_for_a_parallel_part_and_without_one_there_is_no_region() {
     assert!(St77xx::new(&p).is_err(), "beyond any address line");
     p.insert("dcx-bit", Value::from(17u64));
     p.insert("bus", Value::from("spi0"));
-    assert!(St77xx::new(&p).is_err(), "an 8080 part on an SPI bus");
+    assert!(
+        St77xx::new(&p).is_err(),
+        "a sixteen-bit part on an octal bus"
+    );
 
     let spi = build(&[]);
     assert!(spi.i8080_region().is_none());
@@ -2035,6 +2057,36 @@ fn rgb_through(
 fn spi_cmd(dev: &St77xx, byte: u8) {
     dev.set_dc(Level::Low);
     exchange(&*dev.spi_slave(), u32::from(byte));
+}
+
+#[test]
+fn k210_octal_spi_carries_8080_bytes_with_dc_and_ramctrl_endian() {
+    let hosts = Arc::new(rsemu_core::HostObjects::new());
+    let dev = St77xx::new(
+        &Props::new()
+            .with("interface", Value::from("i8080-8"))
+            .with("bus", Value::from("spi0"))
+            .with("cs", Value::Uint(3))
+            .with_hosts(Arc::clone(&hosts)),
+    )
+    .unwrap();
+    let bus = spi_buses::open(&hosts, "spi0").unwrap();
+    let id = WireId::new(0);
+    let dc = dev.sink("dc", &[id]).unwrap();
+    let write = |level, byte| {
+        dc.sink.set_level(id, dc.line, level);
+        bus.transfer(u32::from(byte));
+    };
+    bus.select(Some(ChipSelect(3)));
+    let got = rgb_through(
+        &dev,
+        0xf0 | RAMCTRL_ENDIAN,
+        true,
+        &|_, b| write(Level::Low, b),
+        &|_, b| write(Level::High, b),
+    );
+    bus.select(None);
+    assert_eq!(got, rgb_through(&tft(), 0xf0, false, &spi_cmd, &spi_arg));
 }
 
 /// A parameter byte on the 4-line SPI framing: `D/CX` high.

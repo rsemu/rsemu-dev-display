@@ -75,6 +75,41 @@ use rsemu_core::error::Result;
 use rsemu_core::machine::realize::Instance;
 use rsemu_core::props::Props;
 
+/// Which way the glass's colour filter runs against the controller's source
+/// outputs. A property of the module, not of the controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Filter {
+    /// The controller's first channel drives the red sub-pixels.
+    #[default]
+    Rgb,
+    /// The controller's first channel drives the blue sub-pixels.
+    Bgr,
+}
+
+impl Filter {
+    /// The spelling a machine description writes.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Filter> {
+        match name {
+            "rgb" => Some(Filter::Rgb),
+            "bgr" => Some(Filter::Bgr),
+            _ => None,
+        }
+    }
+
+    /// The spelling a machine description writes.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Filter::Rgb => "rgb",
+            Filter::Bgr => "bgr",
+        }
+    }
+
+    /// Every spelling, for the validator.
+    pub const NAMES: &'static [&'static str] = &["rgb", "bgr"];
+}
+
 /// A display controller presenting its own picture, from display RAM or a
 /// DSI video stream.
 ///
